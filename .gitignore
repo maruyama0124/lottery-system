@@ -19,9 +19,8 @@ __pycache__/
 *.xls
 *.csv
 
-# 就活用の個人メモ（ローカル限定）
-career.html
-algorithm.html
+# 個人の学習用ファイル（就活メモ・解説・演習問題。ローカル限定）
+/study/
 
 # 環境変数（雛形の .env.example のみ許可）
 .env

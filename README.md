@@ -44,7 +44,6 @@ PostgreSQL 17 ── Supabase
 | `frontend/src/types/api.ts` | API レスポンスの型。backend の schemas と対応 |
 | `specification/` | MkDocs の設計書サイト（要件・API・DB・画面・インフラ） |
 | `manual.html` | 利用者向け説明書（GitHub Pages のトップ） |
-| `テスト手順.md` | 空の DB から月次運用を一通り手で確認する手順 |
 | `CLAUDE.md` | 開発時の進め方・コマンド実行ルール |
 
 ## 月次の流れ
@@ -120,6 +119,90 @@ docker compose -f backend/docker-compose.yaml exec postgres psql -U postgres -c 
 
 抽選エンジン単体の大量試行は `backend/scripts/sim/` にある（`lottery_sim.py` は本番から SELECT で吸い出したデータを入力に同じエンジンを回して結果を確かめるもの、`fuzz.py` はランダム入力で最低 1 回保証と定員充足が破れないかを検証するもの）。どちらも DB には書き込まない。
 
+### 手動テスト（月次運用の通し確認）
+
+空の DB から、代表とメンバーの両方の立場で「日程作成 → 投票 → 抽選 → 調整 → 公開 → 結果確認」を一通り確認する手順。前提として、「ローカルでの起動」の手順でバックエンドとフロントエンドが動いていること。
+
+#### 1. DB を初期状態に戻す
+
+```bash
+docker compose -f backend/docker-compose.yaml exec -T postgres psql -U postgres -d lottery_db -c \
+"TRUNCATE assignments, monthly_member_results, lottery_executions, votes, practices, practice_months, users, lottery_settings CASCADE;"
+docker compose -f backend/docker-compose.yaml exec -T api python -m src.db.seed --with-dev-reps
+```
+
+実行後に残るのは、開発用の代表2人（`dev_rep_male` / `dev_rep_female`）と抽選設定だけになる。
+
+#### 2. テスト用メンバーを作る
+
+メンバー登録は LINE 経由でしか行えないため、ローカルでは SQL で直接作る。抽選の挙動を見るため、定員より多い人数を学年を分けて作る。
+
+```bash
+docker compose -f backend/docker-compose.yaml exec -T postgres psql -U postgres -d lottery_db -c "
+INSERT INTO users (id, line_user_id, name, grade, gender, is_manager, is_observer, role, is_deleted) VALUES
+ ('usr_test_m1', 'test-m1', 'テスト1年A', 1, 'male', false, false, 'member', false),
+ ('usr_test_m2', 'test-m2', 'テスト1年B', 1, 'male', false, false, 'member', false),
+ ('usr_test_m3', 'test-m3', 'テスト2年A', 2, 'male', false, false, 'member', false),
+ ('usr_test_m4', 'test-m4', 'テスト2年B', 2, 'male', false, false, 'member', false),
+ ('usr_test_m5', 'test-m5', 'テスト3年A', 3, 'male', false, false, 'member', false),
+ ('usr_test_m6', 'test-m6', 'テストMG', 2, 'male', true, false, 'member', false);"
+```
+
+#### 3. 2つの立場でログインする
+
+ログインは Cookie の `access_token` で決まる（「ローカルでの起動」の JWT 発行手順を参照）。通常ウィンドウを代表用、シークレットウィンドウをメンバー用にすると、両方を並べて確認できる。
+
+- 代表: `dev_rep_male` の `users.id` で、role を `representative` にしてトークンを発行する
+- メンバー: `usr_test_m1` などで、role を `member` にしてトークンを発行する。メンバーを切り替えるときは Cookie を差し替える
+
+```bash
+docker compose -f backend/docker-compose.yaml exec api python -c \
+  "from src.core.security import create_access_token; print(create_access_token('usr_test_m1', 'member', 'male'))"
+```
+
+#### 4. 確認項目
+
+【代表】日程を作る（/admin/schedule）
+- [ ] 月と練習日を作成できる。投票開始は今より前、締切は今より後にする
+- [ ] 定員を小さめ（例: 各日3人）にしておくと、抽選で落選する人が出る状態を作れる
+
+【メンバー】投票する（/）
+- [ ] 作成した練習日が表示され、参加したい日を選んで投票できる
+- [ ] 投票期間中は何度でも変更できる
+- [ ] 複数のメンバーで投票する。手作業が面倒な場合は、全メンバーにランダムに投票させるスクリプトを使う
+
+```bash
+docker compose -f backend/docker-compose.yaml run --rm api \
+  python -m scripts.dev.import_votes_random <YYYY-MM> male
+```
+
+【代表】締め切って抽選する（/admin/schedule → /admin/lottery）
+- [ ] 締切を今より前に変更すると、抽選できる状態になる
+- [ ] 日ごと・学年ごとの投票数と枠が表示され、枠を調整できる
+- [ ] 抽選を実行できる。再実行するときは確認が出る
+
+【代表】結果を確認・調整して公開する（/admin/results）
+- [ ] 公開前であることが表示されている
+- [ ] 参加者の追加と削除ができる。定員を超えると警告が出る
+- [ ] 公開すると、公開済みの表示に変わる
+- [ ] 公開後に調整した内容は、再公開するまでメンバーには反映されない
+
+【メンバー】結果を確認する（/）
+- [ ] 公開前は結果が表示されない
+- [ ] 公開後に再読み込みすると、自分の参加日と参加表が表示される
+- [ ] 全員が月1回以上参加できていること（最低1回保証）。マネージャーは投票した日すべてに入っている
+
+権限と性別スコープ
+- [ ] メンバーのトークンで /admin を開いても、管理画面には入れない
+- [ ] 男子代表の画面に、女子メンバーや女子の日程が出てこない
+
+#### うまくいかないとき
+
+- 画面が古い・崩れる: ハードリロード（Cmd+Shift+R）
+- ログイン状態にならない: Cookie の名前が `access_token` か、ドメインが `localhost:3000` か、トークンの期限が切れていないかを確認する
+- 抽選できない: 投票締切がまだ未来になっていないか確認する
+- コンテナが落ちた: `docker ps` で状態を見てから、`docker compose -f backend/docker-compose.yaml up -d`
+
 ## 設計書と設計判断
 
 `specification/docs/` が仕様の正本で、要件定義書 → API 設計書 / DB 設計書 / 画面設計書 の順に派生している。各文書の frontmatter にハッシュを持ち、`specification/scripts/sync_checker.py check` で派生元との整合性を確認する。
@@ -141,8 +224,3 @@ docker compose -f backend/docker-compose.yaml exec postgres psql -U postgres -c 
 5. `backend/src/services/lottery_service.py` — 抽選実行・手動調整・公開（publish_state による保留）
 6. `frontend/src/types/api.ts` → `app/(member)/page.tsx` → `app/(admin)/admin/results/page.tsx`
 
-## 取り扱いに注意するもの
-
-- メンバーの LINE ユーザー ID（`users.line_user_id`）は本人特定の鍵なので、API レスポンスにも画面にも出さない
-- 本番 DB のデータ、実名入りの Excel、本番接続文字列はリポジトリに入れない（`.gitignore` 済み）
-- 本番 DB に対する調査は SELECT のみ。検証は本番のダンプをローカルに取り込んで行う
