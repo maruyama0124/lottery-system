@@ -58,6 +58,8 @@ def seed_representatives(db: Session) -> None:
         print(f"代表 ({rep['line_user_id']}): 作成")
 
 
+# with SessionLocal() as db, db.begin() でも同じ動作になるが、
+# commit / rollback / close の流れが見える try 形式を採用している
 def main() -> None:
     import sys
 
