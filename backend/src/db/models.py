@@ -226,7 +226,7 @@ class LotterySettings(Base, TimestampMixin):
     id: Mapped[str] = mapped_column(String(30), primary_key=True)
     gender: Mapped[str] = mapped_column(String(10), unique=True, nullable=False)
     rescue_alpha: Mapped[Decimal] = mapped_column(
-        Numeric(3, 2), nullable=False, default=Decimal("0.2")
+        Numeric(3, 2), nullable=False, default=Decimal("0.5")  # D-032
     )
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 

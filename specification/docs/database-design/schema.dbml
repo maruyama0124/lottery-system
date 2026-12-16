@@ -1,5 +1,8 @@
 // サークル練習参加抽選システム — DBML スキーマ
-// version: 1.0.0 (database-design/index.md と同期)
+// version: 1.10.0 (database-design/index.md と同期)
+// default は SQLAlchemy モデル側の既定値を含む。DB の列にも DEFAULT があるのは
+// created_at / updated_at (now())、users.is_observer、practices.is_assignment_locked、
+// assignments.publish_state だけである (index.md §1)
 
 Project lottery_system {
   database_type: 'PostgreSQL'
@@ -14,7 +17,7 @@ Table users {
   gender varchar(10) [not null, note: 'male / female (CHECK)']
   is_manager boolean [not null, default: false, note: '定員外・全参加']
   is_observer boolean [not null, default: false, note: '閲覧専用 (D-039)。投票・抽選・名簿の対象外']
-  role varchar(20) [not null, default: 'member', note: 'member / representative']
+  role varchar(20) [not null, default: 'member', note: 'member / representative (CHECK)']
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -28,11 +31,11 @@ Table users {
 Table practice_months {
   id varchar(30) [pk, note: 'pmn_ + ULID']
   year_month varchar(7) [not null, note: 'YYYY-MM']
-  gender varchar(10) [not null, note: '男女で独立した抽選単位']
+  gender varchar(10) [not null, note: 'male / female (CHECK)。男女で独立した抽選単位']
   vote_starts_at timestamptz [not null]
   vote_ends_at timestamptz [not null, note: '締切後は投票変更不可']
-  status varchar(20) [not null, default: 'draft', note: 'draft / voting / closed / drawn / published']
-  published_at timestamptz [note: '結果公開日時']
+  status varchar(20) [not null, default: 'draft', note: 'draft / voting / closed / drawn / published (CHECK)。実装が書き込むのは draft / drawn / published で、投票受付は期間と現在時刻で判定する']
+  published_at timestamptz [note: '結果公開日時。再抽選で drawn に戻すときは NULL']
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -69,7 +72,7 @@ Table votes {
   id varchar(30) [pk, note: 'vot_ + ULID']
   user_id varchar(30) [not null, ref: > users.id]
   practice_id varchar(30) [not null, ref: > practices.id]
-  is_deleted boolean [not null, default: false, note: '締切前の取消']
+  is_deleted boolean [not null, default: false, note: '締切前の取消。再投票時は同じ行を false に戻して再利用する']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
@@ -84,7 +87,7 @@ Table lottery_executions {
   practice_month_id varchar(30) [not null, ref: > practice_months.id]
   executed_by varchar(30) [not null, ref: > users.id, note: '実行した代表']
   random_seed bigint [not null, note: '同一シードで再現可能']
-  settings_snapshot jsonb [not null, note: 'rescue_alpha / warnings / 実行時の学年別枠 quotas (D-015)']
+  settings_snapshot jsonb [not null, note: 'rescue_alpha / warnings / 実行時の学年別枠 quotas (D-015) / 除外した固定日 locked_practice_ids (D-053)']
   is_active boolean [not null, default: true, note: '再実行時に旧実行を false']
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
@@ -100,14 +103,14 @@ Table assignments {
   practice_id varchar(30) [not null, ref: > practices.id]
   user_id varchar(30) [not null, ref: > users.id]
   lottery_execution_id varchar(30) [ref: > lottery_executions.id, note: '手動調整時は NULL']
-  assigned_via varchar(20) [not null, note: 'manager / grade3 / guaranteed / distribution / overflow / manual']
-  publish_state varchar(20) [not null, default: 'pending', note: 'pending / published / removing。公開後の微調整を再公開まで保留 (D-044)']
-  is_deleted boolean [not null, default: false, note: '微調整での取消']
+  assigned_via varchar(20) [not null, note: 'manager / grade3 / guaranteed / distribution / overflow / manual (CHECK)。grade3 は D-015 以前の値で、現在は出力しない']
+  publish_state varchar(20) [not null, default: 'pending', note: 'pending / published / removing (CHECK)。公開後の微調整を再公開まで保留 (D-044)']
+  is_deleted boolean [not null, default: false, note: '微調整での取消、公開時の removing の確定、再抽選時の前回結果の破棄']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
   indexes {
-    (practice_id, user_id) [unique, note: 'is_deleted = false の部分一意インデックス']
+    (practice_id, user_id) [unique, name: 'uq_assignments_practice_user_active', note: 'is_deleted = false の部分一意インデックス']
     user_id
   }
 }
@@ -118,7 +121,7 @@ Table monthly_member_results {
   user_id varchar(30) [not null, ref: > users.id]
   votes_count integer [not null]
   wins_count integer [not null]
-  losses_count integer [not null, note: '翌月の救済係数 1 + α × losses に使用']
+  losses_count integer [not null, note: 'votes_count − wins_count。翌月の救済 (2席目・並び順・重み 1 + α × losses) に使用']
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -130,8 +133,8 @@ Table monthly_member_results {
 
 Table lottery_settings {
   id varchar(30) [pk, note: 'set_ + ULID']
-  gender varchar(10) [not null, unique, note: '性別グループごとに独立']
-  rescue_alpha "numeric(3,2)" [not null, default: 0.5, note: '落選救済係数 α (D-032)']
+  gender varchar(10) [not null, unique, note: 'male / female (CHECK)。性別グループごとに独立']
+  rescue_alpha "numeric(3,2)" [not null, default: 0.5, note: '落選救済係数 α。初期値 0.5 はシードと抽選時の自動作成で入れる (D-032)。画面・APIから変更不可 (D-071)']
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]

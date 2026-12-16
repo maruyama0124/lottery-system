@@ -6,6 +6,9 @@ admin-common-header:
     - { id: to-member-home, type: link, label: "投票画面へ", destination: "/", visibility: "ログイン中の代表のみ" }
   layout: "見出しは折り返し可、投票へのリンクは右側で操作領域を維持"
 screens:
+  # 廃止した画面 login・register・verify (D-042)、profile (REQ-002.2 / D-049)、admin-roster (D-026)、vote・my-results (home に集約) の定義は削除した。
+  # 住所・電話番号・学部学科・学籍番号は保持しない (D-021)。
+
   admin-updates:
     name: "アップデート履歴"
     path: "/admin/updates"
@@ -59,152 +62,74 @@ screens:
         label: "投票画面に戻る"
     states: ["default", "copied", "manual-copy"]
 
-  login:
-    name: "ログイン"
-    path: "/login"
+  line-login:
+    name: "LINE ログイン / 初回登録"
+    path: "/line"
     layout: "auth"
     references:
-      requirements: ["REQ-001.2"]
-      apis: ["POST /auth/login"]
-      user_stories: ["メンバーとしてメールとパスワードでログインしたい"]
+      requirements: ["REQ-001", "REQ-002.1"]
+      decisions: ["D-021", "D-042", "D-051"]
+      apis: ["POST /api/auth/line (BFF → POST /auth/line/login)", "POST /api/auth/line/register"]
+      user_stories: ["LINE アカウントでそのまま使い始めたい"]
     elements:
-      login-form:
-        fields:
-          - { id: email, type: email, label: "メールアドレス", required: true, validation: "email形式" }
-          - { id: password, type: password, label: "パスワード", required: true, validation: "8文字以上" }
-        actions:
-          - { id: submit-login, type: submit, label: "ログイン", api: "POST /auth/login" }
-          - { id: to-register, type: link, label: "新規登録はこちら" }
-          - { id: to-reset, type: link, label: "パスワードを忘れた方" }
-    states: ["default", "loading", "error"]
-
-  register:
-    name: "新規登録"
-    path: "/register"
-    layout: "auth"
-    references:
-      requirements: ["REQ-001.1", "REQ-002.1"]
-      apis: ["POST /auth/register"]
-      user_stories: ["新メンバーとしてプロフィールを登録してシステムを使い始めたい"]
-    elements:
+      auth-flow:
+        liff: "LIFF の Endpoint URL。LINE アプリ内ではログイン済みとして画面を出さずに通過し、外部ブラウザでは LINE の認可画面へ遷移する"
+        session: "有効なセッションがあれば LIFF・LINE ログインを省略してホームへ進む (D-051)"
       register-form:
+        visibility: "未登録の場合のみ（初回1回）"
+        greeting: "LINE の表示名を「◯◯ さん」と表示し、誰として登録されるかを示す"
         fields:
-          - { id: email, type: email, label: "メールアドレス", required: true, validation: "email形式" }
-          - { id: password, type: password, label: "パスワード", required: true, validation: "8文字以上" }
-          - { id: password_confirm, type: password, label: "パスワード（確認）", required: true, validation: "password と一致すること (D-014)" }
-          - { id: name, type: text, label: "名前", required: true, validation: "-" }
-          - { id: address, type: text, label: "住所", required: true, validation: "-" }
-          - { id: phone_number, type: text, label: "電話番号", required: true, validation: "数字とハイフン" }
-          - { id: grade, type: select, label: "学年 (1〜3年)", required: true, validation: "1-3" }
-          - { id: gender, type: select, label: "性別 (男/女)", required: true, validation: "-" }
-          - { id: faculty_department, type: text, label: "学部学科", required: true, validation: "-" }
-          - { id: student_number, type: text, label: "学籍番号", required: true, validation: "-" }
-          - { id: is_manager, type: select, label: "マネージャーかどうか", required: true, validation: "-" }
+          - { id: name, type: text, label: "名前（本名）", required: true, validation: "空欄不可。代表が抽選結果を確認するため本名で入力する旨を表示" }
+          - { id: grade, type: button-group, label: "学年", required: true, validation: "1-3" }
+          - { id: gender, type: button-group, label: "性別（男子／女子）", required: true, validation: "male / female。抽選は男女別である旨を表示" }
+          - { id: is_manager, type: toggle, label: "マネージャーです", required: false, validation: "-" }
         actions:
-          - { id: submit-register, type: submit, label: "登録する", api: "POST /auth/register" }
-    states: ["default", "loading", "error"]
+          - { id: submit-register, type: submit, label: "登録する", api: "POST /api/auth/line/register" }
+    states: ["loading", "register", "error"]
     transitions:
-      # 登録直後はメール未確認のため自動ログインせず確認画面へ (D-011)
-      - { on: "登録成功 (201)", to: "verify" }
-
-  verify:
-    name: "メールアドレス確認"
-    path: "/verify"
-    layout: "auth"
-    references:
-      requirements: ["REQ-001.5", "REQ-001.6"]
-      apis: ["POST /auth/verify", "POST /auth/verify/resend"]
-      user_stories: ["登録したメールに届いたコードを入力して登録を完了したい"]
-    elements:
-      verify-form:
-        fields:
-          - { id: code, type: text, label: "確認コード", required: true, validation: "6桁の数字。有効期限15分・失敗5回で無効化" }
-        actions:
-          - { id: submit-verify, type: submit, label: "確認する", api: "POST /auth/verify" }
-          - { id: resend-code, type: button, label: "コードを再送する", api: "POST /auth/verify/resend" }
-          - { id: to-login, type: link, label: "ログイン画面に戻る" }
-    errors:
-      - { code: "INVALID_CODE", message: "確認コードが正しくありません" }
-      - { code: "CODE_EXPIRED", message: "有効期限切れ。再送を促す" }
-      - { code: "CODE_LOCKED", message: "失敗回数が上限。再送を促す" }
-    states: ["default", "loading", "error", "resent"]
-    transitions:
-      # 確認完了と同時にトークンが発行されるため、ログイン画面には戻さない (D-014)
-      - { on: "確認完了 (200・member)", to: "home" }
-      - { on: "確認完了 (200・代表)", to: "admin-home" }
+      - { on: "登録済み (member)", to: "home" }
+      - { on: "登録済み (代表)", to: "admin-home" }
+      - { on: "登録完了", to: "home" }
 
   home:
-    name: "ホーム（メンバー）"
+    name: "ホーム（メンバー。投票・結果を兼ねる）"
     path: "/"
-    layout: "default"
+    layout: "member"
     references:
-      requirements: ["REQ-004.4", "REQ-006.1"]
-      apis: ["GET /practice-months", "GET /practice-months/{pmId}/votes/me", "GET /practice-months/{pmId}/results/me"]
-      user_stories: ["今月の投票状況と自分の参加日をひと目で確認したい"]
+      requirements: ["REQ-004", "REQ-006.1", "REQ-006.4", "REQ-006.5"]
+      decisions: ["D-025", "D-037", "D-038", "D-039", "D-041", "D-043", "D-051", "D-054", "D-055"]
+      apis: ["GET /api/member/home (BFF 一括取得)", "GET /practice-months", "GET /practice-months/{pmId}", "GET /practice-months/{pmId}/votes/me", "PUT /practice-months/{pmId}/votes/me", "GET /practice-months/{pmId}/results/me", "GET /practice-months/{pmId}/participation"]
+      user_stories: ["参加したい練習日をまとめて投票したい", "締切前なら投票を変更したい", "自分の参加日と全員の参加表を確認したい"]
+    # 投票画面・結果画面は分けず、月の状態で表示を切り替える1枚の画面 (index.md §4.2)
     elements:
-      status-summary:
+      view-switcher:
         fields:
-          - { id: vote-status-card, type: text, label: "今月の投票状況カード（投票済み/未投票・締切日時）", required: false, validation: "-" }
-          - { id: my-next-practice, type: text, label: "次の参加練習カード", required: false, validation: "-" }
+          - { id: gender-switch, type: button-group, label: "男子／女子", required: false, validation: "異性の月は日程と公開後の参加表を閲覧のみ (D-038)" }
+          - { id: month-selector, type: select, label: "月の切り替え", required: false, validation: "月が2つ以上ある場合のみ表示" }
+      voting:
+        visibility: "受付期間中（固定日の先行公開月を含む: D-054）"
+        fields:
+          - { id: practice-card, type: toggle, label: "練習日カード（日付・時間・場所・備考）", required: false, validation: "学年限定の日は選択不可で「◯年限定」表示 (D-037)。固定日は「確定済み（変更不可）」 (D-054)" }
+          - { id: deadline, type: text, label: "締切日時", required: false, validation: "-" }
         actions:
-          - { id: to-vote, type: button, label: "投票する", api: "-" }
-          - { id: to-results, type: button, label: "参加日を確認", api: "-" }
-    states: ["default", "empty", "loading"]
-
-  vote:
-    name: "投票"
-    path: "/vote"
-    layout: "default"
-    references:
-      requirements: ["REQ-004.1", "REQ-004.2", "REQ-004.3", "REQ-004.4"]
-      apis: ["GET /practice-months/{pmId}", "GET /practice-months/{pmId}/votes/me", "PUT /practice-months/{pmId}/votes/me"]
-      user_stories: ["参加したい練習日を複数選んでまとめて投票したい", "締切前なら投票を変更したい"]
-    elements:
-      practice-list:
-        fields:
-          - { id: practice-card, type: text, label: "練習日カード（日付・時間・場所・定員・チェックボックス）", required: false, validation: "-" }
-          - { id: deadline-banner, type: text, label: "締切日時バナー", required: false, validation: "-" }
-        actions:
-          - { id: submit-votes, type: submit, label: "この内容で投票する", api: "PUT /practice-months/{pmId}/votes/me" }
-    states: ["default", "voted", "closed", "loading", "error"]
-
-  my-results:
-    name: "抽選結果（メンバー）"
-    path: "/results"
-    layout: "default"
-    references:
-      requirements: ["REQ-006.1"]
-      apis: ["GET /practice-months/{pmId}/results/me"]
-      user_stories: ["自分がいつ練習に参加できるかを見やすく確認したい"]
-    elements:
-      result-list:
-        fields:
-          - { id: month-selector, type: select, label: "月の切り替え", required: false, validation: "-" }
-          - { id: result-card, type: text, label: "参加日カード（日付・時間・場所）", required: false, validation: "-" }
-        actions: []
-    states: ["default", "unpublished", "empty", "loading"]
-
-  profile:
-    name: "プロフィール編集"
-    path: "/profile"
-    layout: "default"
-    references:
-      requirements: ["REQ-002.2"]
-      apis: ["GET /users/me", "PUT /users/me"]
-      user_stories: ["進級や引越しでプロフィールを更新したい"]
-    elements:
-      profile-form:
-        fields:
-          - { id: name, type: text, label: "名前", required: true, validation: "-" }
-          - { id: address, type: text, label: "住所", required: true, validation: "-" }
-          - { id: phone_number, type: text, label: "電話番号", required: true, validation: "-" }
-          - { id: grade, type: select, label: "学年", required: true, validation: "1-3" }
-          - { id: faculty_department, type: text, label: "学部学科", required: true, validation: "-" }
-          - { id: student_number, type: text, label: "学籍番号", required: true, validation: "-" }
-        actions:
-          - { id: save-profile, type: submit, label: "保存する", api: "PUT /users/me" }
-          - { id: logout, type: button, label: "ログアウト", api: "POST /auth/logout" }
-    states: ["default", "saving", "error"]
+          - { id: submit-votes, type: submit, label: "N日を送信／選択せずに送信", api: "PUT /practice-months/{pmId}/votes/me（全置換。409 = 締切後）" }
+      waiting:
+        visibility: "締切後・結果未公開"
+        message: "抽選結果を待っています"
+      results:
+        visibility: "結果公開後"
+        tabs: ["自分の参加日", "練習参加表"]
+        default_tab: "自分の参加日"
+        notes: "参加表は未投票・不参加のメンバーも含めて学年ごとに並べる (D-043)。行は同学年内で並べ替え可能 (D-055)"
+      observer-notice:
+        visibility: "閲覧専用アカウント (D-039)"
+        message: "閲覧のみ（投票はできません）"
+      refresh-status:
+        messages: ["最新の状態を確認中…", "保存済みの情報を表示しています（再試行）"]
+      home-screen-guide-link:
+        destination: "/help/home-screen"
+        label: "ホーム画面に追加して、もっと便利に"
+    states: ["voting", "voted", "closed", "published", "observer", "empty", "loading", "error"]
 
   admin-home:
     name: "管理ホーム（代表）"
@@ -317,27 +242,6 @@ screens:
           - { id: add-participant, type: button, label: "+ 参加者を追加", api: "POST /practices/{practiceId}/assignments" }
           - { id: publish, type: submit, label: "結果を公開する", api: "POST /practice-months/{pmId}/publish" }
     states: ["default", "unpublished", "published", "capacity-warning"]
-
-  admin-roster:
-    name: "名簿（代表）"
-    path: "/admin/roster"
-    layout: "default"
-    references:
-      requirements: ["REQ-007.1", "REQ-007.1.1", "REQ-007.1.2"]
-      apis: ["GET /users", "GET /users/export"]
-      user_stories: ["メンバーの個人情報一覧を検索・絞り込みして確認し、CSVで出力したい"]
-    elements:
-      roster-controls:
-        fields:
-          - { id: search, type: text, label: "検索（名前・学籍番号）", required: false, validation: "-" }
-          - { id: grade-filter, type: select, label: "学年フィルタ", required: false, validation: "-" }
-          - { id: manager-filter, type: select, label: "マネージャーフィルタ", required: false, validation: "-" }
-      roster-list:
-        fields:
-          - { id: member-card, type: text, label: "メンバーカード（タップで全項目展開）", required: false, validation: "-" }
-        actions:
-          - { id: export-csv, type: button, label: "CSVエクスポート", api: "GET /users/export" }
-    states: ["default", "empty", "loading"]
 
   admin-settings:
     name: "設定（代表）"

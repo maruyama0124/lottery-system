@@ -12,7 +12,7 @@ derived_by:
 sync_hash: 741ef9e4c2fb
 dependency_hashes:
   requirements/index.md: db8ea06a2692
-  database-design/index.md: 316ac73c8291
+  database-design/index.md: 0006b1e4800d
 ---
 
 # API設計書 — サークル練習参加抽選システム
