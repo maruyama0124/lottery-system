@@ -162,7 +162,7 @@ screens:
     elements:
       view-switcher:
         fields:
-          - { id: gender-switch, type: button-group, label: "男子／女子", required: false, validation: "異性の月は日程と公開後の参加表を閲覧のみ (D-038)" }
+          - { id: gender-switch, type: button-group, label: "男子／女子", required: false, validation: "異性の月は閲覧のみ (D-038)。投票期間中は投票画面の形で暗く表示し、それ以外は日程と公開後の参加表 (D-083)" }
           - { id: month-selector, type: select, label: "月の切り替え", required: false, validation: "月が2つ以上ある場合のみ表示" }
       voting:
         visibility: "受付期間中（固定日の先行公開月を含む: D-054）"

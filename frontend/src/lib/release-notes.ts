@@ -15,6 +15,10 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-083", category: "表示", title: "投票期間中の表示をそろえました",
+    changes: ["投票期間中は、投票できない月も投票画面と同じ形で暗く表示します。"],
+  },
+  {
     id: "D-082", category: "表示", title: "アカウントにログイン方法を表示",
     changes: ["アカウント画面で、登録に使ったログイン方法（LINE または Apple）を確認できます。"],
   },

@@ -90,7 +90,11 @@ export default function MemberPage() {
   const inVoteWindow = currentMonth && now >= Date.parse(currentMonth.vote_starts_at) && now <= Date.parse(currentMonth.vote_ends_at);
   const editable = ownView && canVoteUser && inVoteWindow && (voteStatus?.editable ?? false);
   const published = currentMonth?.status === "published";
-  const showVoting = ownView && currentMonth && inVoteWindow && (!published || editable);
+  // この画面で投票できるか。異性の月・閲覧専用・承認待ちは投票画面の形で暗く表示するだけ (D-083)
+  const voteHere = ownView && canVoteUser;
+  // 投票期間中は、異性の月も投票画面の形で表示する (D-083)。公開済みの異性の月は日程と参加表を見せる
+  const showVoting = !!currentMonth && !!inVoteWindow && (ownView ? !published || editable : !published);
+  const genderLabel = gender === "male" ? "男子" : "女子";
 
   // ページを開いたまま受付開始時刻を迎えた場合も、公開月の投票可否を取得する。
   useEffect(() => {
@@ -216,8 +220,8 @@ export default function MemberPage() {
           </Card>
         )}
 
-        {/* 異性の月 — 閲覧のみ (D-038)。日程一覧と、公開後は参加表を見せる */}
-        {currentMonth && !ownView && (
+        {/* 異性の月 — 閲覧のみ (D-038)。投票期間外は日程一覧と、公開後は参加表を見せる */}
+        {currentMonth && !ownView && !showVoting && (
           <>
             <Card>
               <p className="font-bold text-gray-900">
@@ -354,7 +358,7 @@ export default function MemberPage() {
         {currentMonth && showVoting && (
           <>
             <Card>
-              {canVoteUser ? (
+              {voteHere ? (
                 <>
                   <p className="font-bold text-gray-900">
                     {saved ? "投票を保存しました" : "参加できる日を選択してください"}
@@ -367,7 +371,9 @@ export default function MemberPage() {
               ) : (
                 <>
                   <p className="font-bold text-gray-900">
-                    {user.is_observer ? "閲覧のみ（投票はできません）" : "承認待ちのため投票できません"}
+                    {!ownView
+                      ? `${genderLabel}の練習日程（投票はできません）`
+                      : user.is_observer ? "閲覧のみ（投票はできません）" : "承認待ちのため投票できません"}
                   </p>
                   <p className="mt-0.5 text-sm text-gray-500">
                     投票の受付は{formatDeadline(currentMonth.vote_ends_at)}までです
@@ -385,6 +391,36 @@ export default function MemberPage() {
                   user.is_manager ||
                   !practice.allowed_grades ||
                   practice.allowed_grades.includes(user.grade);
+                // 投票できない人の表示 (D-083)。全日を暗くし、場所と学年限定を添えて日程だけ見せる
+                if (!voteHere) {
+                  return (
+                    <button
+                      key={practice.id}
+                      type="button"
+                      disabled
+                      className="flex w-full flex-wrap items-center gap-2.5 rounded-2xl border-2 border-transparent bg-white px-3 py-2.5 text-left opacity-60"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-gray-100 text-transparent">
+                        ✓
+                      </span>
+                      <span className="w-20 shrink-0 font-bold text-gray-400">
+                        {formatDate(practice.practice_date)}
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-gray-400">
+                        {formatTime(practice.starts_at)}〜{formatTime(practice.ends_at)}
+                      </span>
+                      <span className="min-w-0 truncate text-sm text-gray-400">{practice.location}</span>
+                      {practice.allowed_grades && (
+                        <span className="ml-auto shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500">
+                          {[...practice.allowed_grades].sort().join("・")}年限定
+                        </span>
+                      )}
+                      {practice.note && (
+                        <span className="w-full pl-[34px] text-xs text-gray-400">※ {practice.note}</span>
+                      )}
+                    </button>
+                  );
+                }
                 if (!votable && !locked) {
                   return (
                     <div
@@ -464,7 +500,7 @@ export default function MemberPage() {
       </main>
 
       {/* 投票ボタン（投票期間中のみ。閲覧専用・承認待ちには出さない） */}
-      {currentMonth && showVoting && canVoteUser && (
+      {currentMonth && showVoting && voteHere && (
         <div className="fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 bg-brand-50 px-4 pb-5 pt-8">
           <button
             type="button"

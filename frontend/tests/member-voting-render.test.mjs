@@ -118,3 +118,17 @@ test('observer and unapproved users see the voting screen but cannot select or s
   assert.match(setup({approved:false, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
   assert.doesNotMatch(setup({observer:true, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
 });
+
+test('opposite-gender month in its voting period renders the dimmed voting screen (D-083)', () => {
+  const ui=setup({own:false, status:'voting', editable:false});
+  const html=ui.html();
+  assert.match(html, /男子の練習日程（投票はできません）/);
+  assert.match(html, /投票の受付は/);
+  assert.match(html, /体育館1/);
+  assert.match(html, /1・2年限定/);
+  assert.equal(ui.day('8/11').props.disabled, true);
+  assert.match(ui.day('8/11').props.className, /opacity-60/);
+  assert.equal(ui.submit(), undefined);
+  // 投票期間外は従来どおり日程一覧
+  assert.doesNotMatch(setup({own:false, status:'voting', open:false}).html(), /投票の受付は/);
+});
