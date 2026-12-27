@@ -60,6 +60,8 @@ export interface UserProfile {
   is_observer: boolean;
   /** 管理者の承認 (D-077)。false の間は投票できない */
   is_approved: boolean;
+  /** 登録に使ったログイン方法 (D-082)。LINE・Apple のユーザーIDは返らない */
+  login_method?: "line" | "apple" | null;
   role: Role;
   created_at: string;
   updated_at: string;

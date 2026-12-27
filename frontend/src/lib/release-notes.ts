@@ -15,6 +15,10 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-082", category: "表示", title: "アカウントにログイン方法を表示",
+    changes: ["アカウント画面で、登録に使ったログイン方法（LINE または Apple）を確認できます。"],
+  },
+  {
     id: "D-081", category: "表示", title: "表の行を絞り込むトグルを追加",
     changes: ["参加表では参加日がない人、結果表では投票がない人の行をトグルで隠せます。"],
   },

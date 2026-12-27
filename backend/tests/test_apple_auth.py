@@ -91,6 +91,8 @@ def test_apple_login_unregistered_then_register(client, fake_apple, db_session) 
     user = db_session.get(User, me["id"])
     assert (user.apple_user_id, user.line_user_id) == (APPLE_SUB, None)
     assert me["is_approved"] is False  # Apple でも承認を経る (D-077)
+    assert me["login_method"] == "apple"  # 方法だけを返し、Apple のユーザーIDは返さない (D-082)
+    assert APPLE_SUB not in str(me)
 
     again = client.post("/api/v1/auth/apple/login", json={"id_token": "dummy", "nonce": "n1"})
     assert again.json()["registered"] is True
@@ -109,3 +111,11 @@ def test_withdrawn_apple_user_can_register_again(client, fake_apple) -> None:
     assert client.post("/api/v1/auth/apple/login", json={"id_token": "dummy", "nonce": "n1"}).json()["registered"] is False
     again = client.post("/api/v1/auth/apple/register", json=REGISTER).json()["access_token"]
     assert client.get("/api/v1/users/me", headers=auth_header(again)).json()["id"] == uid
+
+
+def test_line_user_profile_shows_login_method_without_line_id(client, make_user, db_session) -> None:
+    """LINE で登録した人は login_method=line。LINE のユーザーIDそのものは返さない (D-082)"""
+    user_id, token = make_user()
+    me = client.get("/api/v1/users/me", headers=auth_header(token)).json()
+    assert me["login_method"] == "line"
+    assert db_session.get(User, user_id).line_user_id not in str(me)

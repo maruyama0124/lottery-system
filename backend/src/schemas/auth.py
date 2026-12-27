@@ -17,6 +17,9 @@ class UserProfile(BaseModel):
     is_manager: bool
     is_observer: bool  # 閲覧専用 (D-039)
     is_approved: bool  # 管理者の承認 (D-077)。false の間は投票できない
+    # 登録に使ったログイン方法 (D-082)。LINE と Apple は別アカウントのため、本人が確かめられるようにする。
+    # LINE・Apple のユーザーID そのものは返さない (NFR-002.2)
+    login_method: Literal["line", "apple"] | None = None
     role: str
     created_at: datetime
     updated_at: datetime

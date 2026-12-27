@@ -81,7 +81,7 @@ def client(db_session: Session) -> TestClient:
 def make_user(db_session: Session):
     """テスト用ユーザー作成ヘルパー。(user_id, token) を返す
 
-    ログイン経路は LINE のみ (D-042) のため、ユーザーは直接作成し
+    LINE・Apple のログイン (D-042 / D-078) は外部サービスを使うため、ユーザーは LINE 登録として直接作成し
     アクセストークンも直接発行する。LINE ログイン自体は test_auth.py で検証する。
     """
     counter = {"n": 0}

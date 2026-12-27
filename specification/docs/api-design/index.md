@@ -2,7 +2,7 @@
 hide:
 - navigation
 doc_type: api-design
-version: 2.21.0
+version: 2.22.0
 last_updated: '2026-12-27'
 depends_on:
 - requirements/index.md
@@ -11,7 +11,7 @@ derived_by:
 - ui-design/index.md
 sync_hash: a6bfcbb527f7
 dependency_hashes:
-  requirements/index.md: e8a1b0504ba2
+  requirements/index.md: 9640c8c61e15
   database-design/index.md: 5a77dbf59813
 ---
 

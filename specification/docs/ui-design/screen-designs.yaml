@@ -210,7 +210,7 @@ screens:
       user_stories: ["サークルを辞めるときに自分で退会したい"]
     elements:
       profile-summary:
-        fields: ["名前", "学年", "性別", "区分（プレイヤー／マネージャー・代表）"]
+        fields: ["名前", "学年", "性別", "区分（プレイヤー／マネージャー・代表）", "ログイン（LINE / Apple, D-082）"]
         note: "登録内容の変更は代表に連絡してください。"
       withdrawal:
         notes:

@@ -791,6 +791,7 @@ components:
         is_manager: { type: boolean }
         is_observer: { type: boolean }
         is_approved: { type: boolean, description: '管理者の承認 (D-077)。false の間は投票できない（PUT votes/me は 403）' }
+        login_method: { type: string, enum: [line, apple], nullable: true, description: "登録に使ったログイン方法 (D-082)。LINE・Apple のユーザーIDそのものは返さない" }
         role: { type: string, enum: [member, representative] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }

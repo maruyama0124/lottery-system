@@ -56,6 +56,15 @@ class User(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="member")
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    @property
+    def login_method(self) -> str | None:
+        """登録に使ったログイン方法 (D-082)。ID そのものは外に出さず、方法だけを返す"""
+        if self.apple_user_id:
+            return "apple"
+        if self.line_user_id:
+            return "line"
+        return None
+
     __table_args__ = (
         CheckConstraint("grade BETWEEN 1 AND 3", name="ck_users_grade"),
         CheckConstraint("gender IN ('male', 'female')", name="ck_users_gender"),

@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: ui-design
-version: 2.27.0
+version: 2.28.0
 last_updated: '2026-12-27'
 depends_on:
 - requirements/index.md
 - api-design/index.md
 derived_by: []
-sync_hash: 07ac50e8ee11
+sync_hash: 1785ebb3fa70
 dependency_hashes:
-  requirements/index.md: e8a1b0504ba2
+  requirements/index.md: 9640c8c61e15
   api-design/index.md: a6bfcbb527f7
 ---
 
@@ -257,7 +257,7 @@ stateDiagram-v2
 ### 4.8 account — アカウント（退会）
 
 - メンバーホームのヘッダーの「アカウント」から開く。代表も同じ画面を使う (D-076)
-- 名前・学年・性別・区分を表示する。編集はできず、変更は代表に連絡する旨を表示する（REQ-002.2）
+- 名前・学年・性別・区分と、登録に使ったログイン方法（LINE / Apple, D-082）を表示する。LINE と Apple は別アカウントのため、次回も同じ方法でログインするよう添える。退会の再登録の案内も本人の方法を名指しする。編集はできず、変更は代表に連絡する旨を表示する（REQ-002.2）
 - 「退会する」→ 確認（「本当に退会しますか？」の「やめる」/「退会する」）の2段階で `DELETE /api/v1/users/me` を呼ぶ (REQ-007.4)
 - 退会前に、投票・抽選の対象から外れること、参加の記録は残ること、登録したときと同じ方法（LINE または Apple）で再登録すると同じアカウントに戻ること、再登録後は管理者の承認が済むまで投票できないこと (D-077)を示す。代表には、権限が引き継がれないことと、他に代表がいない場合は退会できないことも示す
 - 最後の代表で 409 の場合は、サーバーのメッセージ（他のメンバーに代表を引き継いでから退会する）を表示する
