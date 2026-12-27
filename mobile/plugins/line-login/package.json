@@ -1,0 +1,11 @@
+{
+  "name": "lottery-line-login",
+  "version": "1.0.0",
+  "description": "LINE SDK for iOS で LINE アプリ経由のログインを行う Capacitor プラグイン (D-079)",
+  "private": true,
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

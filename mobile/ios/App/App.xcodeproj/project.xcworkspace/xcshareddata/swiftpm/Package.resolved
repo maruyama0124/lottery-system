@@ -1,0 +1,15 @@
+{
+  "originHash" : "01d86713db24f727808cb158f9520597c395fd650615dc9160e093a078b32eda",
+  "pins" : [
+    {
+      "identity" : "line-sdk-ios-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/line/line-sdk-ios-swift.git",
+      "state" : {
+        "revision" : "8267c975c7ad76451cdc2ae9a26ca50ab0aa1b23",
+        "version" : "5.18.0"
+      }
+    }
+  ],
+  "version" : 3
+}

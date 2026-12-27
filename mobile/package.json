@@ -1,0 +1,20 @@
+{
+  "name": "lottery-mobile",
+  "version": "1.0.0",
+  "description": "クエーさん iOS アプリ（Capacitor で本番の Web 画面を包む）",
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "type": "module",
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "lottery-line-login": "file:plugins/line-login"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "typescript": "^7.1.2"
+  },
+  "private": true
+}
