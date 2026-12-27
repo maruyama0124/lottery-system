@@ -34,7 +34,10 @@ def main() -> None:
             ).all()
         )
         practice_ids = [p.id for p in practices]
-        members = db.query(User).filter_by(gender=GENDER, is_deleted=False, is_observer=False).all()
+        # 承認待ち (D-077) は投票できないため含めない
+        members = db.query(User).filter_by(
+            gender=GENDER, is_deleted=False, is_observer=False, is_approved=True
+        ).all()
 
         db.query(Vote).filter(Vote.practice_id.in_(practice_ids)).delete(
             synchronize_session=False

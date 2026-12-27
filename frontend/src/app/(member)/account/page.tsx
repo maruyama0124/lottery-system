@@ -1,7 +1,7 @@
 "use client";
 
 // アカウント — 本人による退会 (REQ-007.4 / D-076)
-// 退会は論理削除で、参加の履歴は残る。登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻る。
+// 退会は論理削除で、参加の履歴は残る。登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻る。再登録後は管理者の承認が必要 (D-077)。
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -46,7 +46,7 @@ export default function AccountPage() {
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h1 className="text-lg font-bold text-gray-900">退会しました</h1>
           <p className="mt-2 text-sm text-gray-600">
-            これまでの参加の記録は残ります。再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録してください。
+            これまでの参加の記録は残ります。再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録してください。再登録後は、管理者の承認が済むまで投票できません。
           </p>
         </section>
       </main>
@@ -83,7 +83,7 @@ export default function AccountPage() {
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600">
           <li>退会すると、投票と抽選の対象から外れ、このアプリを利用できなくなります。</li>
           <li>これまでの参加の記録は削除されず、代表の画面に残ります。</li>
-          <li>再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻ります。</li>
+          <li>再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻ります。再登録後は、管理者の承認が済むまで投票できません。</li>
           {user.role === "representative" && (
             <li>代表の権限は引き継がれません。代表が他にいない場合は退会できません。</li>
           )}
