@@ -53,6 +53,13 @@ def update_role(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def withdraw(user: CurrentUser, db: DbDep) -> Response:
+    """本人による退会 (REQ-007.4)。/{user_id} より先に定義して "me" を ID と解釈させない"""
+    UserService(db).withdraw(user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def deactivate_user(user_id: str, rep: Representative, db: DbDep) -> Response:
     UserService(db).deactivate(rep, user_id)

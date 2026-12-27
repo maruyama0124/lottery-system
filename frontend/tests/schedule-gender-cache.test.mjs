@@ -10,7 +10,7 @@ test('gender editing invalidates member schedule cache only after successful sav
   }).outputText;
   const exports={};let invalidations=0;let status=204;
   vm.runInNewContext(code,{exports,fetch:async()=>({ok:status<400,status,json:async()=>({error:{message:'競合'}})}),
-    require(name){assert.equal(name,'@/lib/member-cache');return{invalidateMemberHomes:()=>invalidations++};},
+    require(name){assert.equal(name,'@/lib/member-home-store');return{invalidateMemberHomes:()=>invalidations++};},
   });
   await exports.apiClient.get('/v1/practices/p/genders');assert.equal(invalidations,0);
   await exports.apiClient.put('/v1/practices/p/genders',{});assert.equal(invalidations,1);

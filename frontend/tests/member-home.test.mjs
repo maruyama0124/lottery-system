@@ -18,8 +18,8 @@ function load(path) {
   return exports;
 }
 const { loadMemberHome, userScope } = load("src/lib/member-home.ts");
-const { MemberHomeStore } = load("src/lib/member-cache.ts");
-const user = { id: "u1", gender: "male", role: "member", grade: 3, is_manager: false, is_observer: false, name: "private profile" };
+const { MemberHomeStore } = load("src/lib/member-home-store.ts");
+const user = { id: "u1", gender: "male", role: "member", grade: 3, is_manager: false, is_observer: false, is_approved: true, name: "private profile" };
 function home(published = true) {
   const detail = { id: "m1", gender: "male", status: published ? "published" : "voting", practices: [] };
   return { user, months: [detail], detail,
@@ -28,15 +28,10 @@ function home(published = true) {
     participation: published ? { practice_month_id: "m1", practices: [], grades: [] } : null,
   };
 }
-class Storage {
-  getItem(key) { return this[key] ?? null; }
-  setItem(key, value) { this[key] = value; }
-  removeItem(key) { delete this[key]; }
-}
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-function setup(fetcher = async () => home(), storage = new Storage(), profile = user, gender = "male", month = null) {
-  return { store: new MemberHomeStore(userScope(profile), gender, month, fetcher, storage), storage };
+function setup(fetcher = async () => home(), profile = user, gender = "male", month = null) {
+  return { store: new MemberHomeStore(userScope(profile), gender, month, fetcher) };
 }
 
 test("home aggregation starts auth/list together, then all needed reads together", async () => {
@@ -53,7 +48,7 @@ test("home aggregation starts auth/list together, then all needed reads together
   assert.equal((await promise).detail.id, "m1");
 });
 test("unpublished home does not request results; observer/opposite view does not request own votes", async () => {
-  for (const profile of [user, { ...user, is_observer: true }, { ...user, gender: "female" }]) {
+  for (const profile of [user, { ...user, is_observer: true }, { ...user, is_approved: false }, { ...user, gender: "female" }]) {
     const calls = [];
     const data = await loadMemberHome(async (path) => {
       calls.push(path);
@@ -121,36 +116,13 @@ test("published month whose window reopens during loading still gets current vot
   }, 'male', null);
   assert.equal(result.voteStatus.editable, true);
 });
-test("blocked or full browser storage still allows fresh data to display", async () => {
-  const { store } = setup(async () => home(), { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("quota"); }, removeItem() { throw new Error("blocked"); } });
-  await store.refresh();
-  assert.equal(store.getSnapshot().data.detail.id, "m1");
-  assert.equal(store.getSnapshot().error, null);
-});
-test("persisted schedule/results render before network, but votes/profile are not persisted", async () => {
-  const { store, storage } = setup();
-  await store.refresh();
-  const persisted = storage.getItem(store.key);
-  assert.equal(JSON.parse(persisted).data.voteStatus, null);
-  assert.ok(!persisted.includes("private profile"));
-  const { store: next } = setup(() => new Promise(() => {}), storage);
-  assert.equal(next.getSnapshot().data.detail.id, "m1");
-  assert.equal(next.getSnapshot().stale, true);
+test("a new store starts empty and shows nothing until the server responds (D-076)", async () => {
+  const { store } = setup(); await store.refresh();
+  const { store: next } = setup(() => new Promise(() => {}));
+  assert.equal(next.getSnapshot().data, undefined);
   void next.refresh();
   assert.equal(next.getSnapshot().refreshing, true);
-});
-test("identity/role/gender/month separate caches", async () => {
-  const { store, storage } = setup(); await store.refresh();
-  for (const [profile, gender, month] of [[{ ...user, id: "u2" }, "male", null], [{ ...user, role: "representative" }, "male", null], [user, "female", null], [user, "male", "m2"]]) {
-    assert.equal(setup(async () => home(), storage, profile, gender, month).store.getSnapshot().data, undefined);
-  }
-});
-test("expired and malformed storage do not break startup", async () => {
-  const { store, storage } = setup(); await store.refresh();
-  storage.setItem(store.key, JSON.stringify({ data: home(), updatedAt: 0 }));
-  assert.equal(setup(undefined, storage).store.getSnapshot().data, undefined);
-  storage.setItem(store.key, "not json");
-  assert.equal(setup(undefined, storage).store.getSnapshot().data, undefined);
+  assert.equal(next.getSnapshot().data, undefined);
 });
 test("duplicate refreshes share one request", async () => {
   const task = deferred(); let calls = 0;
@@ -184,28 +156,31 @@ test("refresh failure retains stale snapshot with error and retry succeeds", asy
   assert.equal(store.getSnapshot().error, null);
   assert.equal(store.getSnapshot().stale, false);
 });
-for (const status of [401, 403, 404]) test(`${status} removes stale sensitive data and persisted copy`, async () => {
+for (const status of [401, 403, 404]) test(`${status} removes stale sensitive data`, async () => {
   let fail = false;
-  const { store, storage } = setup(async () => { if (fail) throw Object.assign(new Error("rejected"), { status }); return home(); });
+  const { store } = setup(async () => { if (fail) throw Object.assign(new Error("rejected"), { status }); return home(); });
   await store.refresh(); fail = true; await store.refresh();
   assert.equal(store.getSnapshot().data, undefined);
-  assert.equal(storage.getItem(store.key), null);
 });
 test("changed account response or unpublished payload cannot enter cache", async () => {
   for (const value of [{ ...home(), user: { ...user, id: "other" } }, { ...home(), detail: home(false).detail }]) {
-    const { store, storage } = setup(async () => value);
+    const { store } = setup(async () => value);
     await store.refresh();
     assert.equal(store.getSnapshot().data, undefined);
-    assert.equal(storage.getItem(store.key), null);
   }
 });
-test("logout disposal prevents late response persistence or further fetch", async () => {
+test("logout disposal prevents late response display or further fetch", async () => {
   const task = deferred(); let calls = 0;
-  const { store, storage } = setup(() => { calls++; return task.promise; });
+  const { store } = setup(() => { calls++; return task.promise; });
   store.subscribe(() => {});
   const pending = store.refresh(); store.dispose();
   task.resolve(home()); await pending; await store.refresh();
   assert.equal(calls, 1);
   assert.equal(store.getSnapshot().data, undefined);
-  assert.equal(storage.getItem(store.key), null);
+});
+test("member home store has no device persistence (D-076)", () => {
+  const source = readFileSync(resolve("src/lib/member-home-store.ts"), "utf8");
+  assert.ok(!/setItem\([^)]*LEGACY_PREFIX/.test(source));
+  assert.ok(!source.includes("MAX_AGE"));
+  assert.ok(!source.includes("persist("));
 });

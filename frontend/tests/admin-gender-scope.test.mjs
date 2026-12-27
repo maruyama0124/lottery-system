@@ -56,7 +56,7 @@ test('month reads use selected gender; member settings remain shared without coe
     const source=readFileSync(`src/app/(admin)/admin/${file}`,'utf8');
     assert.ok(source.includes('/v1/practice-months?gender=${gender}'),file);
   }
-  const settings=readFileSync('src/app/(admin)/admin/settings/page.tsx','utf8');
+  const settings=readFileSync('src/app/(admin)/admin/members/page.tsx','utf8');
   assert.doesNotMatch(settings,/\/v1\/settings|rescue_alpha|AlphaForm|LotterySettingsSection/);
   assert.doesNotMatch(settings,/members\.filter\(\(u\) => u\.gender === user\.gender\)/);
 });

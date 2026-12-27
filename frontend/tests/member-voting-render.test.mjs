@@ -13,13 +13,13 @@ const output = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup({ editable = true, open = true, observer = false, own = true } = {}) {
-  const user = { id:'u1', name:'テスト会員', gender:'female', role:'member', grade:2, is_manager:false, is_observer:observer };
+function setup({ editable = true, open = true, observer = false, own = true, approved = true, status = 'published' } = {}) {
+  const user = { id:'u1', name:'テスト会員', gender:'female', role:'member', grade:2, is_manager:false, is_observer:observer, is_approved:approved };
   const practices = ['fixed','open','other'].map((id,i) => ({
     id, practice_date:`2026-08-${10+i}`, starts_at:'18:00', ends_at:'21:00', location:`体育館${i}`,
     capacity:28, allowed_grades:[1,2], note:null,
   }));
-  const detail = { id:'m1', gender:own?'female':'male', year_month:'2026-08', status:'published', practices,
+  const detail = { id:'m1', gender:own?'female':'male', year_month:'2026-08', status, practices,
     vote_starts_at:'2000-01-01T00:00:00Z', vote_ends_at:open?'2099-01-01T00:00:00Z':'2001-01-01T00:00:00Z',
   };
   const home = { data:{ user, months:[detail], detail,
@@ -38,6 +38,7 @@ function setup({ editable = true, open = true, observer = false, own = true } = 
     } };
     if (name === '@/hooks/use-auth') return { useRequireAuth:()=>({user,isLoading:false}) };
     if (name === '@/hooks/use-member-home') return { useMemberHome:()=>home };
+    if (name === '@/lib/member-home') return { canVote:(u)=>!u.is_observer && u.is_approved };
     if (name === '@/lib/api-client') return { apiClient:{put:async(path,body)=>calls.push({path,body})}, ApiClientError:class extends Error {} };
     if (name === 'next/link') return { default:({children,...props})=>React.createElement('a',props,children), __esModule:true };
     if (name === '@/components/quasar') return {Quasar:()=>null};
@@ -105,4 +106,15 @@ test('cached data without live vote state never enables published voting', () =>
   const ui=setup(); ui.home.data.voteStatus=null; ui.home.stale=true;
   assert.equal(ui.submit(),undefined);
   assert.match(ui.html(),/参加する練習 1日/);
+});
+test('observer and unapproved users see the voting screen but cannot select or submit (D-077)', () => {
+  for (const [option, message] of [[{observer:true}, /閲覧のみ（投票はできません）/], [{approved:false}, /承認待ちのため投票できません/]]) {
+    const ui=setup({...option, status:'voting', editable:false});
+    assert.match(ui.html(), message);
+    assert.match(ui.html(), /体育館1/); // 練習日は投票画面と同じ形で見える
+    assert.equal(ui.day('8/11').props.disabled, true);
+    assert.equal(ui.submit(), undefined);
+  }
+  assert.match(setup({approved:false, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
+  assert.doesNotMatch(setup({observer:true, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
 });

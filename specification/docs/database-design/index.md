@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.10.0
-last_updated: '2026-12-16'
+version: 1.13.0
+last_updated: '2026-12-27'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: 0006b1e4800d
+sync_hash: 5a77dbf59813
 dependency_hashes:
-  requirements/index.md: db8ea06a2692
+  requirements/index.md: e8a1b0504ba2
 ---
 
 # DB設計書 — サークル練習参加抽選システム
@@ -25,7 +25,7 @@ PostgreSQL + SQLAlchemy (ORM) を使用する。設計方針:
 - JSON型は `jsonb`
 - 外部キーに ON DELETE の指定はない（既定の NO ACTION）。行は論理削除するため、物理削除は想定しない
 - 「月 × 性別」を抽選運用の単位とし、`practice_months` が投票期間・公開状態を持つ。学年ごとの参加人数枠は練習日ごとに `practices` が持つ (D-015)。月単位の枠比率 `grade2_ratio` は D-048 で削除した
-- テーブル定義の「DEFAULT」は、特記がない限り SQLAlchemy モデル側の既定値（アプリから INSERT したときに入る値）であり、DB の列定義には DEFAULT が付いていない。DB 側にも DEFAULT があるのは `created_at` / `updated_at`、`users.is_observer`、`practices.is_assignment_locked`、`assignments.publish_state` だけである（いずれも後から列を追加したマイグレーションで server_default を付けたもの）
+- テーブル定義の「DEFAULT」は、特記がない限り SQLAlchemy モデル側の既定値（アプリから INSERT したときに入る値）であり、DB の列定義には DEFAULT が付いていない。DB 側にも DEFAULT があるのは `created_at` / `updated_at`、`users.is_observer`、`users.is_approved`（既定 true）、`practices.is_assignment_locked`、`assignments.publish_state` だけである（いずれも後から列を追加したマイグレーションで server_default を付けたもの）
 - 値の範囲は CHECK 制約で縛る。制約名は `ck_<テーブル名>_<列名>` の形（`assigned_via` のみ `ck_assignments_via`）
 - 抽選のたびに `lottery_executions` を追加する。再実行では未固定日の割当のみを置換する。固定日の割当は過去の実行に属していても有効であり、参照時に実行の `is_active` で除外しない (D-053)
 - 落選救済の入力となる月次集計は `monthly_member_results` に保存する（結果公開時に確定）
@@ -48,11 +48,13 @@ erDiagram
     users {
         varchar id PK "usr_"
         varchar line_user_id UK "本人の識別子"
+        varchar apple_user_id UK "Apple の識別子"
         varchar name "本名"
         int grade "1-3"
         varchar gender "male / female"
         boolean is_manager
         boolean is_observer "閲覧専用 (D-039)"
+        boolean is_approved "管理者の承認 (D-077)"
         varchar role "member / representative"
         boolean is_deleted
     }
@@ -128,16 +130,18 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 |--------|----|------|------|
 | id | varchar(30) | PK | `usr_` + ULID |
 | line_user_id | varchar(50) | NULL 許容, UNIQUE | LINE のユーザーID。本人特定に使う。**最も機微な識別子のため API レスポンスにも画面にも出さない** (D-021 / NFR-002.2) |
+| apple_user_id | varchar(255) | NULL 許容, UNIQUE | Apple でサインインのユーザーID（ID トークンの sub）。Apple で登録した人の本人特定に使う。line_user_id と同じく API レスポンスにも画面にも出さない。LINE と Apple は連携せず、各行はどちらか一方を持つ (D-078) |
 | name | varchar(100) | NOT NULL | 本名。LINE の表示名はニックネームが多いため別に入力させる (D-021) |
 | grade | integer | NOT NULL, CHECK (1〜3) | 学年 |
 | gender | varchar(10) | NOT NULL, CHECK (male / female) | 抽選グループの決定に使用 |
 | is_manager | boolean | NOT NULL, DEFAULT false | マネージャー区分（定員外・全参加） |
 | is_observer | boolean | NOT NULL, DEFAULT false（DB にも DEFAULT あり） | 閲覧専用（開発者・OB・引退者等）。名簿・抽選の対象外で投票不可。公開済み割当がある月は結果・参加表に残す (D-039 / D-070) |
+| is_approved | boolean | NOT NULL, DEFAULT true（DB にも DEFAULT あり）。新規登録・再登録はアプリが false を入れる | 管理者の承認。false の間は投票不可で、抽選・名簿・手動割当・結果表の対象外。承認は管理者が DB で true にする (D-077) |
 | role | varchar(20) | NOT NULL, DEFAULT 'member', CHECK (member / representative) | member / representative（代表。男女双方の月を管理できる: D-068） |
-| is_deleted | boolean | NOT NULL, DEFAULT false | 退会（論理削除） |
+| is_deleted | boolean | NOT NULL, DEFAULT false | 退会（論理削除）。代表による無効化 (REQ-007.3) と本人の退会 (REQ-007.4) の両方で使う。退会済みの本人が LINE または Apple で再登録すると同じ行を false に戻し、role は member にする (D-076) |
 | created_at / updated_at | timestamptz | NOT NULL | — |
 
-インデックス: `(gender, grade)`, `(role)` ／ 一意制約: `line_user_id`
+インデックス: `(gender, grade)`, `(role)` ／ 一意制約: `line_user_id`, `apple_user_id`
 
 住所・電話番号・メールアドレス・学部学科・学籍番号は本システムでは保持しない (D-021)。抽選に必要な氏名・学年・性別・マネージャー区分に限定している。メール + パスワード認証の廃止 (D-042) 後に残っていた `email` / `password_hash` / `verification_*` の各列は D-047 で削除した。
 
@@ -296,7 +300,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 
 | 要件 | 対応するテーブル / カラム |
 |------|--------------------------|
-| REQ-001 (認証) | users.line_user_id |
+| REQ-001 (認証) | users.line_user_id, users.apple_user_id (REQ-001.8) |
 | REQ-002 (プロフィール) | users.name, grade, gender, is_manager（住所などは保持しない: D-021） |
 | REQ-003 (練習日程管理) | practice_months (vote_starts_at, vote_ends_at), practices (practice_date, starts_at, ends_at, location, allowed_grades, note) |
 | REQ-003.2 (定員の確定: D-064) | practices.capacity（学年枠保存時に quota_grade1〜3 の合計を保存） |
@@ -316,4 +320,5 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 | REQ-007.2 (代表権限) | users.role |
 | REQ-007.3 (退会・論理削除) | users.is_deleted |
 | D-039 (閲覧専用) | users.is_observer |
+| REQ-001.7 (新規登録者の承認: D-077) | users.is_approved |
 | NFR-004.1 (学年別人数の設定) | practices.quota_grade1〜3（救済係数は画面・APIから変更しない: D-071） |

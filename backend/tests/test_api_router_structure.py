@@ -10,8 +10,8 @@ from src.main import create_app
 
 ROUTES = {
     'health': {('GET', '/health')},
-    'auth': {('POST', '/auth/line/login'), ('POST', '/auth/line/register')},
-    'users': {('GET', '/users/me'), ('GET', '/users'),
+    'auth': {('POST', '/auth/line/login'), ('POST', '/auth/line/register'), ('POST', '/auth/apple/login'), ('POST', '/auth/apple/register')},
+    'users': {('GET', '/users/me'), ('DELETE', '/users/me'), ('GET', '/users'),
         ('PUT', '/users/{user_id}/role'), ('DELETE', '/users/{user_id}')},
     'practice_months': {('POST', '/practice-months/batch'), ('GET', '/practice-months'),
         ('GET', '/practice-months/{pm_id}'), ('PUT', '/practice-months/{pm_id}'),

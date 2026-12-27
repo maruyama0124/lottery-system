@@ -5,9 +5,11 @@
 // 参加しない人・投票しなかった人も行に並ぶ (D-043)。
 // 3年 / 2年 / 1年 / マネージャー のタブで切り替えて1グループずつ表示する。
 // マネージャーは学年に関係なく1つにまとめる（定員外で全日参加する別枠の存在のため）。
+// 「参加日がない人を隠す」で、印が1つもない行を隠せる (D-081)。
 import { useState } from "react";
 import { useMemberRowOrder } from "@/hooks/use-member-row-order";
 import { RowOrderHandle } from "@/components/ui/row-order-handle";
+import { HideEmptyToggle, useHideEmptyRows, withoutEmptyRows } from "@/components/ui/hide-empty-toggle";
 import type { Gender, ParticipationRow, ParticipationTable as TableData } from "@/types/api";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
@@ -67,7 +69,9 @@ export function ParticipationTable({
   const [pickedRow, setPickedRow] = useState<string | null>(null);
   const [pickedCol, setPickedCol] = useState<string | null>(null);
 
+  const [hideEmpty, setHideEmpty] = useHideEmptyRows("member");
   const current = tabs.find((t) => t.key === active);
+  const visibleRows = withoutEmptyRows(current?.rows ?? [], hideEmpty);
   const practiceIds = data.practices.map((p) => p.id);
 
   return (
@@ -96,13 +100,22 @@ export function ParticipationTable({
               {t.label}
               {t.key !== SUMMARY && (
                 <span className={`ml-1 text-xs ${isActive ? "opacity-80" : ""}`}>
-                  {t.rows.length}
+                  {withoutEmptyRows(t.rows, hideEmpty).length}
                 </span>
               )}
             </button>
           );
         })}
       </div>
+
+      {active !== SUMMARY && (
+        <HideEmptyToggle
+          className="mt-3"
+          checked={hideEmpty}
+          onChange={setHideEmpty}
+          hiddenCount={(current?.rows.length ?? 0) - visibleRows.length}
+        />
+      )}
 
       {/* 集計タブ — 日ごとの学年別人数 (D-041) */}
       {active === SUMMARY && (
@@ -210,7 +223,7 @@ export function ParticipationTable({
             </tr>
           </thead>
           <tbody>
-            {current?.rows.map((row) => {
+            {visibleRows.map((row) => {
               const isMe = row.user_id === currentUserId;
               const rowPicked = row.user_id === pickedRow;
               // 自分の行の色を優先し、それ以外で選択中なら青にする
@@ -219,7 +232,7 @@ export function ParticipationTable({
                 <tr key={row.user_id} {...order.rowProps(row, `participation:${active}`)} className={rowBg || undefined}>
                   <td className={`sticky left-0 whitespace-nowrap p-0 ${rowBg || "bg-white"}`}>
                     <div className="flex items-center">
-                    <RowOrderHandle name={row.name} {...order.handleProps(row, `participation:${active}`, current.rows)} />
+                    <RowOrderHandle name={row.name} {...order.handleProps(row, `participation:${active}`, visibleRows)} />
                     <button
                       type="button"
                       onClick={() => setPickedRow(rowPicked ? null : row.user_id)}
@@ -293,8 +306,10 @@ export function ParticipationTable({
       </div>
       )}
 
-      {active !== SUMMARY && !current?.rows.length && (
-        <p className="py-6 text-center text-sm text-gray-500">該当する参加者はいません</p>
+      {active !== SUMMARY && !visibleRows.length && (
+        <p className="py-6 text-center text-sm text-gray-500">
+          {current?.rows.length ? "参加日がある人はいません" : "該当する参加者はいません"}
+        </p>
       )}
 
       <p className="mt-3 text-xs text-gray-400">

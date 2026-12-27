@@ -3,15 +3,22 @@
 // LINE ログインの入口 (D-021)
 // LIFF の Endpoint URL にこのページを指定する。LINE アプリ内で開かれた場合は
 // ログイン済みのため、画面を出さずにそのまま投票画面へ遷移する。
+// iOS アプリ内では LIFF ではなくネイティブの LINE SDK で LINE アプリを開いて認可する (D-079)。
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
 import { Quasar } from "@/components/quasar";
+import { RegisterForm, type RegisterValues } from "@/components/auth/register-form";
+import { isNativeApp, NativeLineUnavailableError, nativeLineIdToken } from "@/lib/native-line";
 import type { UserProfile } from "@/types/api";
 
 type Phase = "loading" | "register" | "error";
 type LoginResponse = { registered: true; user: UserProfile } | { registered: false; display_name?: string };
+
+// LINE の認可画面へ移れない場合（Endpoint URL と異なるドメインで開いたときなど）に、
+// 読み込み中のまま止まらないよう、この時間で打ち切ってエラーを表示する
+const LOGIN_TIMEOUT_MS = 10_000;
 
 export default function LineLoginPage() {
   const router = useRouter();
@@ -19,13 +26,6 @@ export default function LineLoginPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
-
-  // 登録フォーム
-  const [name, setName] = useState("");
-  const [grade, setGrade] = useState("1");
-  const [gender, setGender] = useState("male");
-  const [isManager, setIsManager] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // ID トークンは登録時にも必要になるため保持する (再取得は不可)
   const idTokenRef = useRef<string | null>(null);
@@ -40,8 +40,11 @@ export default function LineLoginPage() {
     if (isLoading) return;
     if (user) { router.replace("/"); return; }
     let cancelled = false;
+    // iOS アプリ内は LINE アプリでの認可を待つため、時間で打ち切らない (D-079)
+    const native = isNativeApp();
 
-    const login = async (): Promise<LoginResponse | null> => {
+    /** LIFF で ID トークンを得る。LINE の認可画面へ移動する場合は null */
+    const liffIdToken = async (): Promise<string | null> => {
       const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
       if (!liffId) {
         throw new Error("LIFF ID が設定されていません");
@@ -60,6 +63,23 @@ export default function LineLoginPage() {
 
       const idToken = liff.getIDToken();
       if (!idToken) throw new Error("LINE の認証情報を取得できませんでした");
+      return idToken;
+    };
+
+    /** iOS アプリ内は LINE アプリ経由 (D-079)。プラグインのない古いアプリは LIFF に戻す */
+    const getIdToken = async (): Promise<string | null> => {
+      if (!native) return liffIdToken();
+      try {
+        return await nativeLineIdToken();
+      } catch (err) {
+        if (err instanceof NativeLineUnavailableError) return liffIdToken();
+        throw err;
+      }
+    };
+
+    const login = async (): Promise<LoginResponse | null> => {
+      const idToken = await getIdToken();
+      if (!idToken) return null;
       idTokenRef.current = idToken;
 
       const res = await fetch("/api/auth/line", {
@@ -75,50 +95,46 @@ export default function LineLoginPage() {
 
       return res.json();
     };
+    const timer = window.setTimeout(() => {
+      if (cancelled || native) return;
+      setErrorMessage("LINE のログインを開始できませんでした");
+      setPhase("error");
+    }, LOGIN_TIMEOUT_MS);
+
     loginRequest.current ??= login();
     loginRequest.current.then((data) => {
+      // data が null のときは LINE の画面へ移動中のため、タイマーは残す
       if (cancelled || !data) return;
+      window.clearTimeout(timer);
 
       if (data.registered) { goHome(data.user); return; }
       setDisplayName(data.display_name ?? null);
       setPhase("register");
     }).catch((err) => {
       if (cancelled) return;
+      window.clearTimeout(timer);
       setErrorMessage(err instanceof Error ? err.message : "ログインに失敗しました");
       setPhase("error");
     });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [goHome, isLoading, user, router]);
 
-  const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/auth/line/register", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id_token: idTokenRef.current,
-          name,
-          grade: Number(grade),
-          gender,
-          is_manager: isManager,
-        }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message ?? "登録に失敗しました");
-      }
-      goHome(await res.json());
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "登録に失敗しました");
-      setIsSubmitting(false);
+  const handleRegister = async (values: RegisterValues) => {
+    const res = await fetch("/api/auth/line/register", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id_token: idTokenRef.current, ...values }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error?.message ?? "登録に失敗しました");
     }
+    goHome(await res.json());
   };
 
   if (phase === "loading") {
@@ -137,127 +153,15 @@ export default function LineLoginPage() {
         <div className="mt-5 w-full rounded-3xl bg-white p-6 text-center shadow-sm">
           <p className="font-bold text-gray-800">{errorMessage}</p>
           <p className="mt-2 text-sm text-gray-500">
-            LINE アプリから開き直してください
+            LINE アプリから開き直すか、ログイン方法の選択からやり直してください
           </p>
+          <Link href="/login" className="mt-4 inline-block text-sm font-bold text-brand-600 underline">
+            ログイン方法の選択に戻る
+          </Link>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-brand-50 px-5 py-10">
-      <div className="mb-6 text-center">
-        <Quasar mood="happy" size={120} className="mx-auto" />
-        <p className="mt-3 text-xl font-bold text-brand-700">
-          練習抽選bot クエーさん
-        </p>
-        <p className="mt-2 font-bold text-gray-800">
-          {displayName ? `${displayName} さん` : "ようこそ"}
-        </p>
-        <p className="mt-1 text-sm text-gray-500">初回のみ登録をお願いします</p>
-      </div>
-
-      <div className="rounded-3xl bg-white p-6 shadow-sm">
-        {errorMessage && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-            <p className="text-sm text-red-600">{errorMessage}</p>
-          </div>
-        )}
-        <form onSubmit={handleRegister}>
-          <div className="mb-4">
-            <label htmlFor="name" className="mb-1.5 block text-sm font-bold text-gray-700">
-              名前（本名）
-            </label>
-            <input
-              type="text"
-              id="name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="山田 太郎"
-              className="w-full rounded-2xl border-2 border-gray-200 px-4 py-3.5 text-base focus:border-brand-500 focus:outline-none"
-            />
-            <p className="mt-1.5 text-xs text-gray-500">
-              代表が抽選結果を確認するため、本名で入力してください
-            </p>
-          </div>
-
-          <div className="mb-4">
-            <span className="mb-1.5 block text-sm font-bold text-gray-700">学年</span>
-            <div className="grid grid-cols-3 gap-2">
-              {["1", "2", "3"].map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGrade(g)}
-                  className={`rounded-2xl py-3.5 text-base font-bold transition-colors ${
-                    grade === g
-                      ? "bg-brand-600 text-white"
-                      : "border-2 border-gray-200 text-gray-500"
-                  }`}
-                >
-                  {g}年
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <span className="mb-1.5 block text-sm font-bold text-gray-700">
-              男子 / 女子
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { value: "male", label: "男子" },
-                { value: "female", label: "女子" },
-              ].map((g) => (
-                <button
-                  key={g.value}
-                  type="button"
-                  onClick={() => setGender(g.value)}
-                  className={`rounded-2xl py-3.5 text-base font-bold transition-colors ${
-                    gender === g.value
-                      ? "bg-brand-600 text-white"
-                      : "border-2 border-gray-200 text-gray-500"
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1.5 text-xs text-gray-500">抽選は男女それぞれ別に行われます</p>
-          </div>
-
-          <div className="mb-6">
-            <button
-              type="button"
-              onClick={() => setIsManager(!isManager)}
-              className={`flex w-full items-center gap-3 rounded-2xl p-4 text-left transition-colors ${
-                isManager ? "bg-brand-50" : "bg-gray-50"
-              }`}
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                  isManager
-                    ? "bg-brand-600 text-white"
-                    : "border-2 border-gray-200 text-transparent"
-                }`}
-              >
-                ✓
-              </span>
-              <span className="text-sm font-bold text-gray-700">マネージャーです</span>
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-full bg-brand-600 py-4 text-base font-bold text-white shadow-lg shadow-brand-200 active:scale-[0.98] disabled:opacity-60"
-          >
-            {isSubmitting ? "登録中..." : "登録する"}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+  return <RegisterForm greetingName={displayName} onSubmit={handleRegister} />;
 }

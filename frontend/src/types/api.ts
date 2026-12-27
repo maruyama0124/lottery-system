@@ -58,6 +58,8 @@ export interface UserProfile {
   is_manager: boolean;
   /** 閲覧専用 (D-039)。投票・抽選・名簿の対象外 */
   is_observer: boolean;
+  /** 管理者の承認 (D-077)。false の間は投票できない */
+  is_approved: boolean;
   role: Role;
   created_at: string;
   updated_at: string;

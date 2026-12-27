@@ -1,7 +1,7 @@
 """メンバー・名簿サービス (REQ-002, REQ-007)"""
 from sqlalchemy.orm import Session
 
-from src.core.errors import ForbiddenError, NotFoundError
+from src.core.errors import ConflictError, ForbiddenError, NotFoundError
 from src.db.models import User
 from src.repositories.user_repository import UserRepository
 
@@ -48,3 +48,14 @@ class UserService:
         """退会 (REQ-007.3): 論理削除。履歴は保持する"""
         target = self._get_target_in_scope(rep, user_id)
         self.users.deactivate(target)
+
+    def withdraw(self, user: User) -> None:
+        """本人による退会 (REQ-007.4)。代表の無効化 (REQ-007.3) と同じ論理削除で、履歴は保持する。
+
+        最後の代表は退会できない。代表がいなくなると権限の引き継ぎも日程・抽選の管理もできなくなるため。
+        """
+        if user.role == "representative":
+            others = [u for u in self.users.lock_active_representatives() if u.id != user.id]
+            if not others:
+                raise ConflictError("他のメンバーに代表を引き継いでから退会してください")
+        self.users.deactivate(user)

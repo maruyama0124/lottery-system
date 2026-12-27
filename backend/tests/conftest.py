@@ -36,6 +36,20 @@ def test_engine():
         with engine.begin() as connection:
             with Operations.context(MigrationContext.configure(connection)):
                 upgrade()
+    if not any(c["name"] == "is_approved" for c in inspect(engine).get_columns("users")):
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from migrations.versions.d7a3b5e9c104_add_is_approved_to_users import upgrade as add_approval
+        with engine.begin() as connection:
+            with Operations.context(MigrationContext.configure(connection)):
+                add_approval()
+    if not any(c["name"] == "apple_user_id" for c in inspect(engine).get_columns("users")):
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from migrations.versions.e2b8c4f6a913_add_apple_user_id_to_users import upgrade as add_apple
+        with engine.begin() as connection:
+            with Operations.context(MigrationContext.configure(connection)):
+                add_apple()
     yield engine
     engine.dispose()
 

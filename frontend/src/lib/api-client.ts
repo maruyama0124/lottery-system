@@ -1,7 +1,7 @@
 // API クライアント — すべて BFF (/api/v1/* → バックエンド中継) 経由で呼ぶ
 // 認証は httpOnly Cookie。Authorization ヘッダや localStorage は使わない
 import type { ApiError } from "@/types/api";
-import { invalidateMemberHomes } from "@/lib/member-cache";
+import { invalidateMemberHomes } from "@/lib/member-home-store";
 
 class ApiClientError extends Error {
   constructor(
@@ -30,7 +30,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiClientError(res.status, body.error);
   }
 
-  // 日程変更・投票・抽選・公開の成功を、再訪用キャッシュと別タブへ伝える。
+  // 日程変更・投票・抽選・公開の成功を、表示中のメンバーホームと別タブへ伝えて再取得させる。
   // 微調整の途中は公開結果が変わらないため対象外 (D-044)。
   if (options.method && options.method !== "GET" && !/\/assignments$/.test(path) &&
       (/^\/v1\/practice-months(?:[/?]|$)/.test(path) ||

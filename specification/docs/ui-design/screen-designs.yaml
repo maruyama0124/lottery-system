@@ -6,7 +6,7 @@ admin-common-header:
     - { id: to-member-home, type: link, label: "投票画面へ", destination: "/", visibility: "ログイン中の代表のみ" }
   layout: "見出しは折り返し可、投票へのリンクは右側で操作領域を維持"
 screens:
-  # 廃止した画面 login・register・verify (D-042)、profile (REQ-002.2 / D-049)、admin-roster (D-026)、vote・my-results (home に集約) の定義は削除した。
+  # 廃止した画面 旧 login (メール + パスワード)・register・verify (D-042。現在の login は D-078 のログイン方法の選択)、profile (REQ-002.2 / D-049)、admin-roster (D-026)、vote・my-results (home に集約) の定義は削除した。
   # 住所・電話番号・学部学科・学籍番号は保持しない (D-021)。
 
   admin-updates:
@@ -68,28 +68,86 @@ screens:
     layout: "auth"
     references:
       requirements: ["REQ-001", "REQ-002.1"]
-      decisions: ["D-021", "D-042", "D-051"]
+      decisions: ["D-021", "D-042", "D-051", "D-077", "D-078", "D-079"]
       apis: ["POST /api/auth/line (BFF → POST /auth/line/login)", "POST /api/auth/line/register"]
       user_stories: ["LINE アカウントでそのまま使い始めたい"]
     elements:
       auth-flow:
         liff: "LIFF の Endpoint URL。LINE アプリ内ではログイン済みとして画面を出さずに通過し、外部ブラウザでは LINE の認可画面へ遷移する"
+        native-app: "iOS アプリ内では LIFF を使わず、LINE SDK で LINE アプリを開いて認可する (D-079)"
         session: "有効なセッションがあれば LIFF・LINE ログインを省略してホームへ進む (D-051)"
       register-form:
-        visibility: "未登録の場合のみ（初回1回）"
+        visibility: "未登録、または退会済みの場合（退会済みは登録すると同じアカウントに戻り、代表権限は戻らない: D-076）"
         greeting: "LINE の表示名を「◯◯ さん」と表示し、誰として登録されるかを示す"
         fields:
           - { id: name, type: text, label: "名前（本名）", required: true, validation: "空欄不可。代表が抽選結果を確認するため本名で入力する旨を表示" }
           - { id: grade, type: button-group, label: "学年", required: true, validation: "1-3" }
           - { id: gender, type: button-group, label: "性別（男子／女子）", required: true, validation: "male / female。抽選は男女別である旨を表示" }
           - { id: is_manager, type: toggle, label: "マネージャーです", required: false, validation: "-" }
+        notice: "登録後、管理者の承認が済むまでは練習日程の閲覧のみ可能である旨を表示 (D-077)"
         actions:
           - { id: submit-register, type: submit, label: "登録する", api: "POST /api/auth/line/register" }
+      error-card:
+        visibility: "LINE の認証・ログインに失敗した場合"
+        actions:
+          - { id: back-to-login, type: link, label: "ログイン方法の選択に戻る", destination: "/login" }
     states: ["loading", "register", "error"]
     transitions:
       - { on: "登録済み (member)", to: "home" }
       - { on: "登録済み (代表)", to: "admin-home" }
       - { on: "登録完了", to: "home" }
+      - { on: "ログイン方法の選択に戻る", to: "login" }
+
+  login:
+    name: "ログイン方法の選択"
+    path: "/login"
+    layout: "auth"
+    references:
+      requirements: ["REQ-001", "REQ-001.8"]
+      decisions: ["D-078"]
+      apis: ["GET /api/auth/apple/start (Apple の認可画面へリダイレクト)", "POST /api/auth/apple/callback (Apple からの form_post)"]
+      user_stories: ["LINE か Apple のどちらかを選んで登録・ログインしたい"]
+    elements:
+      error-message:
+        visibility: "?error= がある場合（apple_unavailable / apple_cancelled / apple_failed / apple_expired）"
+      login-options:
+        layout: "2つのボタンを同じ大きさで縦に並べる"
+        actions:
+          - { id: line-login, type: link, label: "LINEでログイン", destination: "/line", style: "LINE の緑" }
+          - { id: apple-signin, type: button, label: "Appleでサインイン", destination: "/api/auth/apple/start（ページ遷移）", style: "黒地・白文字・Apple のロゴ" }
+      notice: "初めての方もどちらかのボタンから登録できること、登録時に本名・学年・性別・マネージャー区分を入力すること、LINE と Apple は別のアカウントになるため毎回同じ方法でログインすることを表示"
+    states: ["default", "error"]
+    transitions:
+      - { on: "LINEでログイン", to: "line-login" }
+      - { on: "Apple で登録済み", to: "home" }
+      - { on: "Apple で未登録・退会済み", to: "apple-register" }
+      - { on: "Apple で中止・失敗", to: "login" }
+      - { on: "ログイン済み", to: "home" }
+
+  apple-register:
+    name: "Apple での初回登録"
+    path: "/apple/register"
+    layout: "auth"
+    references:
+      requirements: ["REQ-001.5", "REQ-001.8", "REQ-002.1"]
+      decisions: ["D-076", "D-077", "D-078"]
+      apis: ["GET /api/auth/apple/register (登録待ちの確認と名前の初期値)", "POST /api/auth/apple/register (BFF → POST /auth/apple/register)"]
+      user_stories: ["Apple ID で登録して使い始めたい"]
+    elements:
+      register-form:
+        common: "line-login の register-form と同じ部品・同じ項目（本名・学年・性別・マネージャー区分）"
+        greeting: "「ようこそ」（Apple は表示名を返さないため）"
+        initial-name: "Apple が初回のサインインでだけ返す氏名（姓 名）があれば名前欄の初期値にする。保存はしない"
+        actions:
+          - { id: submit-register, type: submit, label: "登録する", api: "POST /api/auth/apple/register" }
+      expired-card:
+        visibility: "預かった Apple の ID トークンが期限切れ（10分）・見つからない場合"
+        actions:
+          - { id: back-to-login, type: link, label: "ログイン方法の選択に戻る", destination: "/login" }
+    states: ["loading", "form", "expired"]
+    transitions:
+      - { on: "登録完了", to: "home" }
+      - { on: "期限切れ", to: "login" }
 
   home:
     name: "ホーム（メンバー。投票・結果を兼ねる）"
@@ -97,7 +155,7 @@ screens:
     layout: "member"
     references:
       requirements: ["REQ-004", "REQ-006.1", "REQ-006.4", "REQ-006.5"]
-      decisions: ["D-025", "D-037", "D-038", "D-039", "D-041", "D-043", "D-051", "D-054", "D-055"]
+      decisions: ["D-025", "D-037", "D-038", "D-039", "D-041", "D-043", "D-051", "D-054", "D-055", "D-076", "D-077", "D-081"]
       apis: ["GET /api/member/home (BFF 一括取得)", "GET /practice-months", "GET /practice-months/{pmId}", "GET /practice-months/{pmId}/votes/me", "PUT /practice-months/{pmId}/votes/me", "GET /practice-months/{pmId}/results/me", "GET /practice-months/{pmId}/participation"]
       user_stories: ["参加したい練習日をまとめて投票したい", "締切前なら投票を変更したい", "自分の参加日と全員の参加表を確認したい"]
     # 投票画面・結果画面は分けず、月の状態で表示を切り替える1枚の画面 (index.md §4.2)
@@ -121,15 +179,55 @@ screens:
         tabs: ["自分の参加日", "練習参加表"]
         default_tab: "自分の参加日"
         notes: "参加表は未投票・不参加のメンバーも含めて学年ごとに並べる (D-043)。行は同学年内で並べ替え可能 (D-055)"
+        hide-empty-rows: "参加表の学年・マネージャーのタブに「参加日がない人を隠す」トグル。隠した人数を併記し、このブラウザに保存 (D-081)"
       observer-notice:
-        visibility: "閲覧専用アカウント (D-039)"
-        message: "閲覧のみ（投票はできません）"
+        visibility: "閲覧専用 (D-039) ・承認待ち (D-077) の自分の性別の月"
+        message: "閲覧のみ（投票はできません）／承認待ちのため投票できません"
+        behavior: "投票受付中と同じ練習日カードを選択不可で表示し、送信ボタンを出さない。公開後は参加表だけ"
+      approval-notice:
+        visibility: "承認待ち (D-077)"
+        message: "管理者の承認待ちです（承認されると投票できるようになります）"
       refresh-status:
-        messages: ["最新の状態を確認中…", "保存済みの情報を表示しています（再試行）"]
+        messages: ["最新の状態を確認中…", "前回取得した情報を表示している旨（再試行）"]
+        fetch: "画面を開くたび・月や性別の切り替えごとにサーバーから取得する。端末に保存した結果を先に表示しない (D-076)"
       home-screen-guide-link:
         destination: "/help/home-screen"
         label: "ホーム画面に追加して、もっと便利に"
-    states: ["voting", "voted", "closed", "published", "observer", "empty", "loading", "error"]
+      account-link:
+        destination: "/account"
+        label: "アカウント"
+        position: "ヘッダーの名前の横 (D-076)"
+    states: ["voting", "voted", "closed", "published", "observer", "unapproved", "empty", "loading", "error"]
+
+  account:
+    name: "アカウント（退会）"
+    path: "/account"
+    layout: "member"
+    references:
+      requirements: ["REQ-007.4", "REQ-002.2"]
+      decisions: ["D-076"]
+      apis: ["DELETE /users/me"]
+      user_stories: ["サークルを辞めるときに自分で退会したい"]
+    elements:
+      profile-summary:
+        fields: ["名前", "学年", "性別", "区分（プレイヤー／マネージャー・代表）"]
+        note: "登録内容の変更は代表に連絡してください。"
+      withdrawal:
+        notes:
+          - "退会すると、投票と抽選の対象から外れ、このアプリを利用できなくなります。"
+          - "これまでの参加の記録は削除されず、代表の画面に残ります。"
+          - "再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻ります。"
+          - "（代表のみ）代表の権限は引き継がれません。代表が他にいない場合は退会できません。"
+        actions:
+          - { id: start-withdraw, type: button, label: "退会する", api: "-" }
+          - { id: cancel-withdraw, type: button, label: "やめる", api: "-" }
+          - { id: confirm-withdraw, type: submit, label: "退会する", api: "DELETE /users/me（409 = 最後の代表）" }
+      back-link:
+        destination: "/"
+        label: "← ホームに戻る"
+    states: ["default", "confirming", "submitting", "withdrawn", "error"]
+    transitions:
+      - { on: "退会成功 (204)", to: "退会しました（ログアウトし、その場で表示）" }
 
   admin-home:
     name: "管理ホーム（代表）"
@@ -149,7 +247,8 @@ screens:
           - { id: to-lottery, type: link, label: "抽選の実行" }
           - { id: to-results, type: link, label: "結果の確認・微調整" }
           - { id: to-roster, type: link, label: "名簿" }
-          - { id: to-settings, type: link, label: "設定" }
+          - { id: to-member-representative, type: link, label: "メンバー管理: 代表権限の付与（2年生が対象）", destination: "/admin/members?tab=representative" }
+          - { id: to-member-remove, type: link, label: "メンバー管理: メンバーの削除（学年・名前で絞り込み）", destination: "/admin/members?tab=remove" }
     states: ["default", "loading"]
 
   admin-schedule:
@@ -238,29 +337,40 @@ screens:
           - { id: view-toggle, type: text, label: "練習日別/メンバー別の表示切替タブ", required: false, validation: "-" }
           - { id: participant-row, type: text, label: "参加者行（名前・学年・割当由来バッジ・削除ボタン）", required: false, validation: "-" }
           - { id: capacity-indicator, type: text, label: "定員インジケーター（超過時は警告色）", required: false, validation: "-" }
+          - { id: hide-empty-rows, type: toggle, label: "投票がない人を隠す（一覧表・メンバー別。手動で参加日を入れた人と操作中の人は表示）", required: false, validation: "このブラウザに保存 (D-081)" }
         actions:
           - { id: add-participant, type: button, label: "+ 参加者を追加", api: "POST /practices/{practiceId}/assignments" }
           - { id: publish, type: submit, label: "結果を公開する", api: "POST /practice-months/{pmId}/publish" }
     states: ["default", "unpublished", "published", "capacity-warning"]
 
-  admin-settings:
-    name: "設定（代表）"
-    path: "/admin/settings"
+  admin-members:
+    name: "メンバー管理（代表）"
+    path: "/admin/members"
     layout: "default"
     references:
-      requirements: ["NFR-004.1", "REQ-007.2", "REQ-007.3"]
-      apis: ["GET /settings", "PUT /settings", "PUT /users/{userId}/role", "DELETE /users/{userId}"]
-      user_stories: ["救済係数を調整したい", "代表交代時に権限を引き継ぎたい", "卒業したメンバーを無効化したい"]
+      requirements: ["REQ-007.2", "REQ-007.3"]
+      decisions: ["D-068", "D-071", "D-080"]
+      apis: ["GET /users?per_page=200", "PUT /users/{userId}/role", "DELETE /users/{userId}"]
+      user_stories: ["2年生に代表を引き継ぎたい", "卒業・退部したメンバーを学年ごとに探して外したい", "名前で探したい"]
+    # 旧 admin-settings (/admin/settings) は廃止し、この画面へ転送する (D-080)。救済係数の欄は持たない (D-071)
+    entry: "管理ホームの「メンバー管理」区画（代表権限の付与 / メンバーの削除）"
     elements:
-      lottery-settings:
+      tabs:
+        items: ["代表権限の付与 (?tab=representative)", "メンバーの削除 (?tab=remove)"]
+      search:
         fields:
-          - { id: rescue-alpha, type: text, label: "落選救済係数 α（既定 0.2）", required: true, validation: ">= 0" }
+          - { id: name-query, type: search, label: "名前で検索", required: false, validation: "部分一致。半角・全角の空白は無視" }
+      member-list:
+        layout: "男子・女子に分けて人数を見出しに表示。プレイヤー → マネージャー、名前順。行に名前・学年とバッジ（あなた・代表・マネージャー・閲覧専用）"
+        gender-scope: "男女共通。ヘッダーの男女切替には連動しない (D-068)"
+      representative-tab:
+        visibility: "2年生のみ表示。すでに代表の人はバッジのみでボタンなし"
         actions:
-          - { id: save-settings, type: submit, label: "保存する", api: "PUT /settings" }
-      role-management:
+          - { id: grant-role, type: button, label: "代表にする → 行内で確認", api: "PUT /users/{userId}/role" }
+      remove-tab:
         fields:
-          - { id: member-select, type: select, label: "権限を移譲するメンバー", required: false, validation: "-" }
+          - { id: grade, type: button-group, label: "学年", required: false, validation: "1-3。選んだ学年だけ表示。未選択の間は名前を入力したときだけ全学年から検索" }
+        visibility: "自分は表示しない"
         actions:
-          - { id: grant-role, type: button, label: "代表権限を付与", api: "PUT /users/{userId}/role" }
-          - { id: deactivate, type: button, label: "メンバーを無効化", api: "DELETE /users/{userId}" }
-    states: ["default", "saving", "confirm-dialog"]
+          - { id: deactivate, type: button, label: "削除 → 行内で確認（論理削除。参加の記録は残る）", api: "DELETE /users/{userId}" }
+    states: ["default", "confirming", "saving", "done", "error"]

@@ -17,7 +17,9 @@ import { useResultAdjustments } from "@/hooks/use-result-adjustments";
 import { useRequireRepresentative } from "@/hooks/use-auth";
 import { useMemberRowOrder } from "@/hooks/use-member-row-order";
 import { RowOrderHandle } from "@/components/ui/row-order-handle";
+import { HideEmptyToggle, useHideEmptyRows } from "@/components/ui/hide-empty-toggle";
 import type {
+  MemberResult,
   PracticeMonth,
   PracticeMonthDetail,
   PracticeResults,
@@ -98,8 +100,21 @@ export default function AdminResultsPage() {
       if (grade === "manager") return m.is_manager;
       return !m.is_manager && String(m.grade) === grade;
     });
-  const filteredMembers = filterByGrade(memberGrade);
-  const matrixMembers = matrixRowOrder.sort(filterByGrade(matrixGrade));
+  // 「投票がない人を隠す」(D-081)。投票0件の人を隠すが、手動で参加日を入れた人は残す。
+  // 調整中に参加日を外した人や、メンバー別で開いている人は、操作の途中で行が消えないよう、
+  // トグルを入れ直すまで表示し続ける
+  const [hideEmpty, setHideEmptyStored] = useHideEmptyRows("admin");
+  const [keptIds, setKeptIds] = useState<Set<string>>(new Set());
+  const setHideEmpty = (next: boolean) => { setKeptIds(new Set()); setHideEmptyStored(next); };
+  const keep = (userId: string) => setKeptIds((prev) => (prev.has(userId) ? prev : new Set(prev).add(userId)));
+  const visible = <T extends MemberResult>(rows: T[]) => {
+    if (!hideEmpty) return rows;
+    return rows.filter((m) => m.votes_count > 0 || m.practice_ids.length > 0 || keptIds.has(m.user_id) || m.user_id === openMemberId);
+  };
+  const gradeMembers = filterByGrade(memberGrade);
+  const filteredMembers = visible(gradeMembers);
+  const matrixGradeMembers = matrixRowOrder.sort(filterByGrade(matrixGrade));
+  const matrixMembers = visible(matrixGradeMembers);
 
   const toggleOpen = (practiceId: string) => {
     setOpenPracticeIds((prev) => {
@@ -240,7 +255,7 @@ export default function AdminResultsPage() {
                 </span>
               ) : (
                 <span className="text-xs font-semibold text-green-700">
-                  {playerCount} / {capacity ?? "未設定"}名
+                  {playerCount}{capacity != null && ` / ${capacity}`}名
                 </span>
               )}
             </div>
@@ -565,10 +580,17 @@ export default function AdminResultsPage() {
                 )}
               </select>
             </div>
+            <HideEmptyToggle
+              label="投票がない人を隠す"
+              className="mb-3"
+              checked={hideEmpty}
+              onChange={setHideEmpty}
+              hiddenCount={gradeMembers.length - filteredMembers.length}
+            />
 
           <section className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
             {filteredMembers.length === 0 && (
-              <p className="p-4 text-sm text-gray-500">該当するメンバーがいません</p>
+              <p className="p-4 text-sm text-gray-500">{gradeMembers.length ? "参加日がある人はいません" : "該当するメンバーがいません"}</p>
             )}
             {filteredMembers.map((m) => {
               const open = openMemberId === m.user_id;
@@ -639,7 +661,7 @@ export default function AdminResultsPage() {
                               {formatPracticeDate(pr.practice.practice_date)}
                             </span>
                             <span className="flex-1 truncate text-xs text-gray-500">
-                              {players.length}/{pr.practice.capacity ?? "未設定"}名
+                              {players.length}{pr.practice.capacity != null && `/${pr.practice.capacity}`}名
                               {voted ? "" : "・未投票"}
                             </span>
                             {joining?.publish_state === "removing" ? (
@@ -740,6 +762,14 @@ export default function AdminResultsPage() {
                       </button>
                     ))}
                 </div>
+                <div className="border-b border-gray-100 px-3 py-2">
+                  <HideEmptyToggle
+                    label="投票がない人を隠す"
+                    checked={hideEmpty}
+                    onChange={setHideEmpty}
+                    hiddenCount={matrixGradeMembers.length - matrixMembers.length}
+                  />
+                </div>
                 {/* 全体を見ながらマスを直接タップして付け外しする調整画面 */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-gray-100 px-3 py-2 text-[11px] text-gray-500">
                   <span>
@@ -805,7 +835,7 @@ export default function AdminResultsPage() {
                                 <div>{shortDate(pr.practice.practice_date)}</div>
                                 {/* 定員との差をここで常に見せる。超過は赤、空きありは緑 */}
                                 <div className={`text-[9px] leading-tight ${tone}`}>
-                                  {players}/{cap ?? "未設定"}
+                                  {players}{cap != null && `/${cap}`}
                                 </div>
                               </button>
                             </th>
@@ -902,6 +932,7 @@ export default function AdminResultsPage() {
                                 // 削除予定の人をもう一度タップすると取り消し (元に戻す)。
                                 // それ以外は参加中なら外し、未参加なら追加する
                                 const toggleCell = () => {
+                                  keep(m.user_id);
                                   if (joining && joining.publish_state !== "removing") {
                                     handleDelete(joining.assignment_id);
                                   } else {

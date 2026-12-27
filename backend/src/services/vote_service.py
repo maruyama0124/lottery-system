@@ -33,7 +33,7 @@ class VoteService:
             ) for p in practices
         )
         editable = (
-            pm.gender == user.gender and not user.is_observer
+            pm.gender == user.gender and not user.is_observer and user.is_approved
             and pm.vote_starts_at <= utcnow() <= pm.vote_ends_at
             and has_votable_day and (pm.status != "published" or bool(locked))
         )
@@ -51,6 +51,9 @@ class VoteService:
         # 閲覧専用アカウント (D-039) は投票できない
         if user.is_observer:
             raise ForbiddenError("閲覧専用アカウントは投票できません")
+        # 管理者の承認前は投票できない (D-077)
+        if not user.is_approved:
+            raise ForbiddenError("管理者の承認後に投票できます")
         self.months.refresh_for_update(pm)
         now = utcnow()
         if now < pm.vote_starts_at:

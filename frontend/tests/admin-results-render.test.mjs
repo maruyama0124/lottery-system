@@ -53,6 +53,10 @@ function render(patch = {}, monthAvailable = true) {
         sort: (rows) => [...rows], rowProps: () => ({}), handleProps: () => ({}), error: null,
       }) };
       if (name === "@/components/ui/row-order-handle") return { RowOrderHandle: () => null };
+      if (name === "@/components/ui/hide-empty-toggle") return {
+        HideEmptyToggle: () => null, useHideEmptyRows: () => [false, () => {}],
+        withoutEmptyRows: (rows, hide) => (hide ? rows.filter((r) => r.practice_ids.length) : rows),
+      };
       if (name === "@/hooks/use-auth") return { useRequireRepresentative: () => ({ user: { role: "representative" }, isLoading: false }) };
       if (name === "@/hooks/use-api") return { useApi: (path) => ({
         data: path === "/v1/practice-months?gender=male" ? [pm]
@@ -81,7 +85,9 @@ test('unset and zero capacities render without invalid arithmetic',()=>{
       ...initial.results.by_practice[0],practice:{...practice,capacity},
     }]}});
     assert.doesNotMatch(html,/NaN|Infinity/);
-    if(capacity===null)assert.match(html,/未設定/);
+    // 定員が未設定のときは分母を出さず、人数だけを表示する
+    if(capacity===null)assert.doesNotMatch(html,/未設定/);
+    else assert.match(html,/\d\/0/);
   }
 });
 

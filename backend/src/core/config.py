@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # LINE ログイン (D-021)。ID トークンの検証時に client_id として送る
     line_channel_id: str = ""
 
+    # Apple でサインイン (D-078)。ID トークンの aud として受け入れる値。
+    # Web は Services ID、将来 iOS ネイティブで受ける場合は Bundle ID をカンマ区切りで足す
+    apple_client_ids: str = ""
+
+    @property
+    def apple_audiences(self) -> list[str]:
+        return [v.strip() for v in self.apple_client_ids.split(",") if v.strip()]
+
     port: int = 8000
 
     @property

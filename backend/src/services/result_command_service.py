@@ -46,7 +46,7 @@ class ResultCommandService:
             if len(users) != len(user_ids):
                 raise NotFoundError("メンバーが見つかりません")
             for user in users.values():
-                if user.gender != pm.gender or user.is_observer:
+                if user.gender != pm.gender or user.is_observer or not user.is_approved:
                     raise ForbiddenError("対象月と同じ性別の参加対象メンバーのみ割当できます")
             rows = self.repo.list_assignments_for_update(practice_ids)
             active = {(a.practice_id, a.user_id): a for a in rows if not a.is_deleted}

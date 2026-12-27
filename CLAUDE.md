@@ -2,7 +2,7 @@
 
 ## プロジェクト種別
 - 種別: `web-app`（サークル練習参加の抽選システム）
-- 構成: `specification/`（設計サイト）／ `frontend/`（Next.js。メンバー画面 + 代表用管理画面）／ `backend/`（FastAPI。REST API + 抽選エンジン）
+- 構成: `specification/`（設計サイト）／ `frontend/`（Next.js。メンバー画面 + 代表用管理画面）／ `backend/`（FastAPI。REST API + 抽選エンジン）／ `mobile/`（Capacitor の iOS アプリ。本番の Web 画面を表示: D-075）
 - フロントとバックエンドを分離した2サービス構成（開発者の理解しやすさを優先して採用）
 - **注意**: backend 系 skills（backend-init 等）は Hono.js/TypeScript 前提のため本プロジェクトでは使用しない（D-010）。バックエンドは FastAPI で手動構築し、skills の構成方針（レイヤード・Docker・テスト）のみ踏襲する
 - スタック選定の正本は `specification/docs/requirements/index.md` の「技術スタック / アーキテクチャ方針」節
@@ -30,7 +30,7 @@
 - バックエンド: `docker compose -f backend/docker-compose.yaml up -d` (API: localhost:8010, Swagger: /api/v1/docs)
 - バックエンドテスト: `docker compose -f backend/docker-compose.yaml exec api pytest -q`
 - フロントエンド: `cd frontend && npx next dev` (localhost:3000。`.env.local` の API_URL=http://localhost:8010)
-- 初期代表アカウント (開発用): `python -m src.db.seed --with-dev-reps` で line_user_id が dev_rep_male / dev_rep_female の代表を作る（本番では作らない: D-040）。ログインは LINE のみ (D-042) のため、ローカルでは JWT を直接発行して Cookie に入れる
+- 初期代表アカウント (開発用): `python -m src.db.seed --with-dev-reps` で line_user_id が dev_rep_male / dev_rep_female の代表を作る（本番では作らない: D-040）。ログインは LINE と Apple のみ (D-042 / D-078) で、どちらもローカルでは完了しないため、ローカルでは JWT を直接発行して Cookie に入れる
 
 ## Mermaid 日本語ルール
 - 日本語を含むラベルは必ずダブルクォートで囲む

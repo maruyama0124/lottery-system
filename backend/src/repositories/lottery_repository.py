@@ -2,7 +2,7 @@
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import bindparam, insert, or_, select, update
+from sqlalchemy import and_, bindparam, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from src.core.ids import generate_id
@@ -167,6 +167,7 @@ class LotteryRepository:
             User.gender == gender,
             User.is_deleted.is_(False),
             User.is_observer.is_(False),
+            User.is_approved.is_(True),  # 承認待ちは抽選の対象にしない (D-077)
         )
         return list(self.db.scalars(stmt))
 
@@ -183,7 +184,7 @@ class LotteryRepository:
         stmt = select(User).where(
             User.gender == gender,
             User.is_deleted.is_(False),
-            or_(User.is_observer.is_(False), User.id.in_(historical_ids)),
+            or_(and_(User.is_observer.is_(False), User.is_approved.is_(True)), User.id.in_(historical_ids)),
         )
         return list(self.db.scalars(stmt))
 

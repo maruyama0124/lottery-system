@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    true as sa_true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,6 +39,8 @@ class User(Base, TimestampMixin):
     id: Mapped[str] = mapped_column(String(30), primary_key=True)
     # LINE ログインで識別する (D-021 / D-042)
     line_user_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
+    # Apple でサインイン (D-078)。LINE と Apple のどちらか一方で本人を特定する
+    apple_user_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     grade: Mapped[int] = mapped_column(nullable=False)
     gender: Mapped[str] = mapped_column(String(10), nullable=False)
@@ -45,6 +48,11 @@ class User(Base, TimestampMixin):
     # 閲覧専用 (D-039)。開発者・OB など現役でない人。ログインして全画面を見られるが、
     # 投票・抽選・名簿の対象外。公開済み割当がある月の参加表には残す (D-070)。
     is_observer: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # 管理者の承認 (D-077)。新規登録・再登録は false で作り、管理者が DB で true にするまで投票・抽選の対象外。
+    # 既存ユーザーは承認済みとして扱うため、DB の既定値も true にしている。
+    is_approved: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=sa_true()
+    )
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="member")
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 

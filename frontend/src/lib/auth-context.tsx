@@ -1,12 +1,12 @@
 "use client";
 
 // 認証コンテキスト — logout/me は BFF (/api/auth/*) 経由。JWT には触らない
-// ログインは LINE ログイン (/line) が担う (D-042)
+// ログインは LINE ログイン (/line) と Apple でサインイン (/login → Apple) が担う (D-042 / D-078)
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SWRConfig } from "swr";
 import type { ReactNode } from "react";
 import type { UserProfile } from "@/types/api";
-import { clearMemberHomes, listenForMemberInvalidation } from "@/lib/member-cache";
+import { clearMemberHomes, listenForMemberInvalidation } from "@/lib/member-home-store";
 import { userScope } from "@/lib/member-home";
 
 interface AuthContextType {

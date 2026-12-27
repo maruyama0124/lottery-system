@@ -11,7 +11,12 @@ export interface MemberHome {
 }
 
 export function userScope(user: UserProfile): string {
-  return [user.id, user.gender, user.role, user.grade, user.is_manager, user.is_observer].join(":");
+  return [user.id, user.gender, user.role, user.grade, user.is_manager, user.is_observer, user.is_approved].join(":");
+}
+
+/** 投票できる本人か。閲覧専用 (D-039) と承認待ち (D-077) は日程の閲覧のみ。 */
+export function canVote(user: UserProfile): boolean {
+  return !user.is_observer && user.is_approved;
 }
 
 export async function loadMemberHome(
@@ -25,7 +30,7 @@ export async function loadMemberHome(
   const month = monthId ? months.find((m) => m.id === monthId) : months[0];
   if (!month) return { user, months, detail: null, voteStatus: null, myResults: null, participation: null };
   const base = `/v1/practice-months/${month.id}`;
-  const own = user.gender === gender && !user.is_observer;
+  const own = user.gender === gender && canVote(user);
   const published = month.status === "published";
   const inVoteWindow = (m: PracticeMonth) => Date.now() >= Date.parse(m.vote_starts_at)
     && Date.now() <= Date.parse(m.vote_ends_at);

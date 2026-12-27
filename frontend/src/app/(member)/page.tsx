@@ -14,7 +14,7 @@ import { Loading } from "@/components/ui/loading";
 import { apiClient, ApiClientError } from "@/lib/api-client";
 import { useMemberHome } from "@/hooks/use-member-home";
 import { useRequireAuth } from "@/hooks/use-auth";
-import type { MemberHome } from "@/lib/member-home";
+import { canVote, type MemberHome } from "@/lib/member-home";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -53,8 +53,10 @@ export default function MemberPage() {
   // 男女どちらの予定を見るか (D-038)。既定は自分の性別
   const [viewGender, setViewGender] = useState<"male" | "female" | null>(null);
   const gender = viewGender ?? user?.gender ?? null;
-  // 閲覧専用 (D-039) は自分の性別でも読み取り表示にする
-  const ownView = !!user && gender === user.gender && !user.is_observer;
+  // 自分の性別の月は、閲覧専用 (D-039)・承認待ち (D-077) でも投票画面の形で表示する。
+  // 投票できるかは canVoteUser で分け、投票できない人は選択と送信を無効にする。
+  const ownView = !!user && gender === user.gender;
+  const canVoteUser = !!user && canVote(user);
   // 過去の月も選べる (既定は最新月)
   const [selectedMonthId, setSelectedMonthId] = useState<string | null>(null);
 
@@ -86,14 +88,14 @@ export default function MemberPage() {
   const [resultTab, setResultTab] = useState<"mine" | "all">("mine");
 
   const inVoteWindow = currentMonth && now >= Date.parse(currentMonth.vote_starts_at) && now <= Date.parse(currentMonth.vote_ends_at);
-  const editable = ownView && inVoteWindow && (voteStatus?.editable ?? false);
+  const editable = ownView && canVoteUser && inVoteWindow && (voteStatus?.editable ?? false);
   const published = currentMonth?.status === "published";
   const showVoting = ownView && currentMonth && inVoteWindow && (!published || editable);
 
   // ページを開いたまま受付開始時刻を迎えた場合も、公開月の投票可否を取得する。
   useEffect(() => {
-    if (ownView && published && inVoteWindow) void refreshHome();
-  }, [ownView, published, inVoteWindow, refreshHome]);
+    if (ownView && canVoteUser && published && inVoteWindow) void refreshHome();
+  }, [ownView, canVoteUser, published, inVoteWindow, refreshHome]);
 
   const switchView = () => {
     setLocalSelection(null);
@@ -151,11 +153,17 @@ export default function MemberPage() {
         {home.refreshing && <p role="status" className="text-sm text-gray-500">最新の状態を確認中…</p>}
         {home.error && (
           <ErrorMessage
-            message={home.data ? `${home.error}。保存済みの古い情報を表示しているため、変更が反映されていない場合があります。` : home.error}
+            message={home.data ? `${home.error}。前回取得した情報を表示しているため、最新の変更が反映されていない場合があります。` : home.error}
             onRetry={() => void home.refresh()}
           />
         )}
-        {home.stale && home.data && !home.error && <p className="text-xs text-gray-500">保存済みの情報を表示しています</p>}
+        {/* 承認待ち (D-077)。承認は管理者が行い、画面からの申請や操作はない */}
+        {!user.is_approved && !user.is_observer && (
+          <Card>
+            <p className="font-bold text-gray-900">管理者の承認待ちです</p>
+            <p className="mt-0.5 text-sm text-gray-500">承認されると投票できるようになります。それまでは練習日程の閲覧のみ可能です。</p>
+          </Card>
+        )}
 
         {/* 男女の切り替えと月の切り替え (D-038) */}
         <div className="flex items-center gap-2">
@@ -262,7 +270,8 @@ export default function MemberPage() {
                 確定済みの参加日を表示しています。未確定の日程は下から投票できます。
               </p>
             )}
-            <div className="flex gap-2">
+            {/* 投票できない人には「自分の参加日」がないため、参加表だけを出す */}
+            {canVoteUser && <div className="flex gap-2">
               {(
                 [
                   { key: "mine", label: "自分の参加日" },
@@ -282,9 +291,9 @@ export default function MemberPage() {
                   {t.label}
                 </button>
               ))}
-            </div>
+            </div>}
 
-            {resultTab === "mine" ? (
+            {canVoteUser && resultTab === "mine" ? (
               <Card>
                 {/* 1件を1行に収める。縦に伸ばさず一覧性を優先する */}
                 <p className="mb-3 font-bold text-gray-900">
@@ -345,13 +354,26 @@ export default function MemberPage() {
         {currentMonth && showVoting && (
           <>
             <Card>
-              <p className="font-bold text-gray-900">
-                {saved ? "投票を保存しました" : "参加できる日を選択してください"}
-              </p>
-              <p className="mt-0.5 text-sm text-gray-500">
-                {formatDeadline(currentMonth.vote_ends_at)}まで
-                {saved ? "は何度でも変更できます" : "に送信してください"}
-              </p>
+              {canVoteUser ? (
+                <>
+                  <p className="font-bold text-gray-900">
+                    {saved ? "投票を保存しました" : "参加できる日を選択してください"}
+                  </p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    {formatDeadline(currentMonth.vote_ends_at)}まで
+                    {saved ? "は何度でも変更できます" : "に送信してください"}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold text-gray-900">
+                    {user.is_observer ? "閲覧のみ（投票はできません）" : "承認待ちのため投票できません"}
+                  </p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    投票の受付は{formatDeadline(currentMonth.vote_ends_at)}までです
+                  </p>
+                </>
+              )}
             </Card>
 
             <div className="space-y-2">
@@ -441,8 +463,8 @@ export default function MemberPage() {
         )}
       </main>
 
-      {/* 投票ボタン（投票期間中のみ） */}
-      {currentMonth && showVoting && (
+      {/* 投票ボタン（投票期間中のみ。閲覧専用・承認待ちには出さない） */}
+      {currentMonth && showVoting && canVoteUser && (
         <div className="fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 bg-brand-50 px-4 pb-5 pt-8">
           <button
             type="button"
@@ -470,7 +492,12 @@ function Header({ userName, isRep }: { userName: string; isRep: boolean }) {
           <Quasar mood="normal" size={44} className="shrink-0" />
           <div>
             <p className="text-lg font-bold text-brand-700">練習抽選bot クエーさん</p>
-            <p className="mt-0.5 text-sm text-gray-500">{userName} さん</p>
+            <p className="mt-0.5 text-sm text-gray-500">
+              {userName} さん
+              <Link href="/account" className="ml-2 text-xs font-bold text-brand-600 underline">
+                アカウント
+              </Link>
+            </p>
           </div>
         </div>
         {isRep && (

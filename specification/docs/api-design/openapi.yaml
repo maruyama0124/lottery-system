@@ -78,7 +78,48 @@ paths:
               schema: { $ref: '#/components/schemas/TokenResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '409': { description: 登録済みLINEアカウント }
+        '409': { description: 登録済み（現役）のLINEアカウント。退会済みの本人は同じアカウントを現役に戻して201を返す (D-076) }
+
+  /auth/apple/login:
+    post:
+      tags: [auth]
+      summary: Apple IDトークンの検証とログイン
+      description: D-078。Apple の公開鍵で署名を確かめ、発行者・宛先・有効期限・nonce を検証する。未登録なら registered=false（display_name は常に null）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppleLoginRequest' }
+      responses:
+        '200':
+          description: 登録状態と、登録済みの場合はアクセストークンを返すため200を定義する (D-078)。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LineLoginResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/apple/register:
+    post:
+      tags: [auth]
+      summary: Apple でサインインによる初回登録
+      description: D-078。項目・承認 (D-077)・退会後の再登録 (D-076) の扱いは LINE と同じ
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppleRegisterRequest' }
+      responses:
+        '201':
+          description: 登録成功・アクセストークン発行
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: 登録済み（現役）の Apple アカウント。退会済みの本人は同じアカウントを現役に戻して201を返す (D-076) }
 
   /users/me:
     get:
@@ -91,16 +132,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfile'
+    delete:
+      tags: [users]
+      summary: 本人による退会（論理削除）
+      description: REQ-007.4 / D-076。投票・割当・月次実績は残す。以後このユーザーのトークンは401になる
+      responses:
+        '204':
+          description: 退会成功
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: 現役の代表が本人だけのため退会できない
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /users:
     get:
       tags: [users]
       summary: 名簿一覧（代表のみ。男女全体）
-      description: REQ-007.1 / 007.1.1。学年・マネージャー区分での絞り込み、名前・学籍番号での検索に対応
+      description: REQ-007.1 / 007.1.1。学年・マネージャー区分・性別での絞り込みと、名前の部分一致検索に対応。承認待ち (D-077) と退会済みのメンバーは返さない。メンバー管理画面 (D-080) が使う
       parameters:
         - { name: grade, in: query, schema: { type: integer, enum: [1, 2, 3] } }
         - { name: is_manager, in: query, schema: { type: boolean } }
         - { name: gender, in: query, schema: { $ref: '#/components/schemas/Gender' } }
-        - { name: q, in: query, description: 名前・学籍番号の部分一致, schema: { type: string } }
+        - { name: q, in: query, description: 名前の部分一致, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: per_page, in: query, schema: { type: integer, default: 50 } }
       responses:
@@ -375,6 +429,12 @@ paths:
       responses:
         '204':
           description: 投票成功
+        '403':
+          description: 異性の月・閲覧専用 (D-039)・承認待ち (D-077) のため投票できない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           description: 投票期間外（締切後の変更は不可）
           content:
@@ -684,9 +744,45 @@ components:
         gender: { $ref: '#/components/schemas/Gender' }
         is_manager: { type: boolean, default: false }
 
+    AppleLoginRequest:
+      type: object
+      required: [id_token, nonce]
+      properties:
+        id_token: { type: string }
+        nonce: { type: string, minLength: 1, description: 'BFF がサインイン開始時に発行した値。ID トークンの nonce と一致しなければ 401' }
+
+    AppleRegisterRequest:
+      type: object
+      required: [id_token, nonce, name, grade, gender]
+      properties:
+        id_token: { type: string }
+        nonce: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        grade: { type: integer, minimum: 1, maximum: 3 }
+        gender: { $ref: '#/components/schemas/Gender' }
+        is_manager: { type: boolean, default: false }
+
+    AppleLoginRequest:
+      type: object
+      required: [id_token, nonce]
+      properties:
+        id_token: { type: string }
+        nonce: { type: string, minLength: 1, description: 'BFF がサインイン開始時に発行した値。ID トークンの nonce と一致しなければ 401 (D-078)' }
+
+    AppleRegisterRequest:
+      type: object
+      required: [id_token, nonce, name, grade, gender]
+      properties:
+        id_token: { type: string }
+        nonce: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        grade: { type: integer, minimum: 1, maximum: 3 }
+        gender: { $ref: '#/components/schemas/Gender' }
+        is_manager: { type: boolean, default: false }
+
     UserProfile:
       type: object
-      required: [id, name, grade, gender, is_manager, is_observer, role, created_at, updated_at]
+      required: [id, name, grade, gender, is_manager, is_observer, is_approved, role, created_at, updated_at]
       properties:
         id: { type: string, example: usr_01H0000000000000000000000 }
         name: { type: string }
@@ -694,6 +790,7 @@ components:
         gender: { $ref: '#/components/schemas/Gender' }
         is_manager: { type: boolean }
         is_observer: { type: boolean }
+        is_approved: { type: boolean, description: '管理者の承認 (D-077)。false の間は投票できない（PUT votes/me は 403）' }
         role: { type: string, enum: [member, representative] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }

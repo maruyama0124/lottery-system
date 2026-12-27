@@ -2,17 +2,17 @@
 hide:
 - navigation
 doc_type: api-design
-version: 2.17.0
-last_updated: '2026-11-07'
+version: 2.21.0
+last_updated: '2026-12-27'
 depends_on:
 - requirements/index.md
 - database-design/index.md
 derived_by:
 - ui-design/index.md
-sync_hash: 741ef9e4c2fb
+sync_hash: a6bfcbb527f7
 dependency_hashes:
-  requirements/index.md: db8ea06a2692
-  database-design/index.md: 0006b1e4800d
+  requirements/index.md: e8a1b0504ba2
+  database-design/index.md: 5a77dbf59813
 ---
 
 # API設計書 — サークル練習参加抽選システム
@@ -26,7 +26,7 @@ FastAPI で実装する RESTful API。フロントエンド (Next.js) から HTT
 | ファイル（backend/src/api/） | 責務 | Swaggerタグ |
 |---|---|---|
 | auth.py | LINEログイン・初回登録 | auth |
-| users.py | 本人情報・名簿・代表権限・無効化 | users |
+| users.py | 本人情報・名簿・代表権限・無効化・退会 | users |
 | practice_months.py | 月・練習日の日程管理 | practice-months |
 | votes.py | 本人の投票状況の取得・保存 | votes |
 | lottery.py | 投票集計・学年枠・抽選実行・実行履歴 | lottery |
@@ -54,7 +54,8 @@ APIは入力と認証済みユーザーを対応Serviceへ渡す。Serviceはル
 
 - **認証方式**: JWT Bearer Token（`Authorization: Bearer <token>`）
 - ログイン成功時にアクセストークンを発行。以降のリクエストはすべてトークン必須（`/auth/*` の一部を除く）
-- **ログインは LINE のみ**（D-021 / D-042）: LIFF が発行した ID トークンを `POST /auth/line/login` に送る。サーバーは LINE の検証エンドポイント（`https://api.line.me/oauth2/v2.1/verify`）に `id_token` と `client_id`（チャネルID）を送って検証し、応答の `sub` を LINE ユーザーIDとして本人を特定する。**クライアントから送られたユーザーIDは信用しない**（詐称を防ぐため）
+- **LINE ログイン**（D-021 / D-042）: LIFF が発行した ID トークンを `POST /auth/line/login` に送る。サーバーは LINE の検証エンドポイント（`https://api.line.me/oauth2/v2.1/verify`）に `id_token` と `client_id`（チャネルID）を送って検証し、応答の `sub` を LINE ユーザーIDとして本人を特定する。**クライアントから送られたユーザーIDは信用しない**（詐称を防ぐため）
+- **Apple でサインイン**（D-078）: BFF が state と nonce を発行して Apple の認可画面へ送り、form_post で戻った ID トークンと nonce を `POST /auth/apple/login` に送る。サーバーは Apple の公開鍵（JWKS）で署名を確かめ、発行者 `https://appleid.apple.com`・宛先（`APPLE_CLIENT_IDS`）・有効期限・nonce を検証してから `sub` を Apple のユーザーIDとして使う。未登録なら `POST /auth/apple/register` で LINE と同じ項目を登録する
 - **代表も同じ経路**: 代表専用のログイン手段は設けない。メンバーとして LINE ログインしたうえで代表権限を付与する（D-042）
 - **ロール**:
 
@@ -129,9 +130,12 @@ graph LR
     subgraph AUTH["認証"]
         A1["POST /auth/line/login"]
         A2["POST /auth/line/register"]
+        A3["POST /auth/apple/login"]
+        A4["POST /auth/apple/register"]
     end
     subgraph USERS["メンバー"]
         U1["GET /users/me"]
+        U5["DELETE /users/me (退会)"]
         U2["GET /users (名簿)"]
         U4["PUT /users/{id}/role"]
     end
@@ -154,15 +158,18 @@ graph LR
 |----------|------|------|------|------|
 | POST | /auth/line/login | LINE ログイン（LIFF の ID トークンを検証。未登録なら `registered: false`） | 不要 | REQ-001.1, REQ-001.6 |
 | POST | /auth/line/register | 初回登録（本名・学年・性別を受け取り会員作成。JWT を発行） | 不要 | REQ-001.5 |
+| POST | /auth/apple/login | Apple でサインイン（ID トークンと nonce を検証。未登録なら `registered: false`） | 不要 | REQ-001.8 |
+| POST | /auth/apple/register | Apple での初回登録（項目は LINE と同じ。JWT を発行） | 不要 | REQ-001.5, REQ-001.8 |
 
 ### メンバー (users)
 
 | メソッド | パス | 概要 | 権限 | 要件 |
 |----------|------|------|------|------|
 | GET | /users/me | 自分のプロフィール取得 | member | REQ-002 |
-| GET | /users | 名簿一覧（検索・絞り込み。男女全体） | 代表 | REQ-007.1, REQ-007.1.1 |
-| PUT | /users/{userId}/role | 代表権限の付与・剥奪（男女全体: D-040） | 代表 | REQ-007.2 |
-| DELETE | /users/{userId} | メンバー無効化（論理削除） | 代表 | REQ-007.3 |
+| DELETE | /users/me | 本人による退会（論理削除。最後の代表は 409: D-076） | member | REQ-007.4 |
+| GET | /users | 名簿一覧（検索・絞り込み。男女全体）。承認待ち (D-077)・退会済みは含まない。メンバー管理画面 (D-080) と結果画面の手動追加が使う | 代表 | REQ-007.1, REQ-007.1.1 |
+| PUT | /users/{userId}/role | 代表権限の付与・剥奪（男女全体: D-040）。画面は付与の候補を2年生に絞るが、API は学年を検証しない (D-080) | 代表 | REQ-007.2 |
+| DELETE | /users/{userId} | メンバー無効化（論理削除）。画面上の表記は「削除」(D-080) | 代表 | REQ-007.3 |
 
 ### 月別練習 (practice-months / practices)
 
@@ -183,7 +190,7 @@ graph LR
 | メソッド | パス | 概要 | 権限 | 要件 |
 |----------|------|------|------|------|
 | GET | /practice-months/{pmId}/votes/me | 自分の投票状況 | member | REQ-004.4 |
-| PUT | /practice-months/{pmId}/votes/me | 投票の登録・変更（practice_id の配列で全置換） | member | REQ-004.2, REQ-004.3 |
+| PUT | /practice-months/{pmId}/votes/me | 投票の登録・変更（practice_id の配列で全置換）。閲覧専用・承認待ちは 403 (D-077) | member | REQ-004.2, REQ-004.3 |
 
 - 締切後 (`vote_ends_at` 超過) の PUT は `409 CONFLICT` を返す (REQ-004.3)
 
@@ -227,12 +234,12 @@ graph LR
 
 | 要件 | 対応エンドポイント |
 |------|--------------------|
-| REQ-001 (認証) | POST /auth/line/login, /auth/line/register。ログアウトはNext.jsのPOST /api/auth/logoutでCookieを削除する |
+| REQ-001 (認証) | POST /auth/line/login, /auth/line/register, /auth/apple/login, /auth/apple/register。ログアウトはNext.jsのPOST /api/auth/logoutでCookieを削除する |
 | REQ-002 (プロフィール) | POST /auth/line/register, GET /users/me。登録後の変更は管理者がDBで行う |
 | REQ-003 (練習日程管理) | POST /practice-months/batch, POST /practices/batch, PUT /practice-months/{pmId}, GET/PUT /practices/{practiceId}/genders, DELETE /practices/{practiceId}, GET /practices/suggestions |
 | REQ-004 (投票) | GET /practice-months, GET/PUT /practice-months/{pmId}/votes/me |
 | REQ-005 (抽選) | POST /practice-months/{pmId}/lottery, GET /vote-summary, PUT /quotas, GET /executions |
 | REQ-006 (抽選結果) | GET /results/me, GET /results, GET /participation, PUT /practice-months/{pmId}/assignments, POST /publish |
-| REQ-007 (メンバー管理) | GET /users, PUT /users/{userId}/role, DELETE /users/{userId} |
+| REQ-007 (メンバー管理) | GET /users, PUT /users/{userId}/role, DELETE /users/{userId}, DELETE /users/me |
 | NFR-002.3〜4 (アクセス制御) | 全エンドポイントのロール・性別スコープ検証 (403) |
 | NFR-004.1 (学年枠設定) | PUT /practice-months/{pmId}/quotas |
