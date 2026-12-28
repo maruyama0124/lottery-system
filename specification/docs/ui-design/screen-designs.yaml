@@ -197,6 +197,15 @@ screens:
       home-screen-guide-link:
         destination: "/help/home-screen"
         label: "ホーム画面に追加して、もっと便利に"
+      notification-prompt:
+        decision: "D-087"
+        visibility: "通知に対応した端末で、まだ通知を受け取っておらず拒否もしていない場合。閉じた端末では以後表示しない"
+        title: "通知を受け取る"
+        message: "投票受付の開始、締切当日、抽選結果の公開をお知らせします。"
+        actions:
+          - { id: dismiss, type: button, label: "閉じる", api: "-" }
+          - { id: enable, type: button, label: "通知を受け取る", api: "PUT /users/me/push-subscription（許可を求めてから）" }
+        results: ["通知を受け取る設定にしました。止める場合はアカウント画面から変更できます。", "端末の設定で通知が許可されていません。受け取る場合は設定から通知を許可してください。"]
       account-link:
         destination: "/account"
         label: "アカウント"

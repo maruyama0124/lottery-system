@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: ui-design
-version: 2.32.0
+version: 2.33.0
 last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 - api-design/index.md
 derived_by: []
-sync_hash: b146a1465992
+sync_hash: 81d484fca424
 dependency_hashes:
-  requirements/index.md: 25393ac44646
+  requirements/index.md: 2736a0f576d5
   api-design/index.md: d7cfac1bf4eb
 ---
 
@@ -186,6 +186,7 @@ stateDiagram-v2
 - 承認待ちには、画面上部に「管理者の承認待ちです」と、承認後に投票できることを常に表示する (D-077)
 - 代表には管理画面への導線を出す
 - ヘッダーの名前の横に「アカウント」への導線を出す (D-076)
+- 上部（ホーム画面追加の案内の下）に通知の案内を出す (D-087)。通知に対応した端末（iOS アプリ・Android の Chrome など）で、まだ通知を受け取っておらず拒否もしていない場合だけ表示する。「通知を受け取る」でその場で許可を求めて登録し、「閉じる」でこの端末では以後表示しない。結果（設定した・端末で拒否されている）を一度表示したあとも以後は出さない
 - API: `GET /practice-months`, `GET /practice-months/{pmId}`, `GET/PUT .../votes/me`（409 = 締切後）, `GET .../results/me`, `GET .../participation`
 - 状態: voting / voted / closed / published / observer / unapproved / loading / error
 - 初期データはBFF `GET /api/member/home` で一括取得する (D-051)。画面を開くたび・月や性別を切り替えるたびにサーバーから取得し、取得が終わるまで読み込み中を表示する。端末に保存した前回の結果を先に表示することはしない (D-076)。
@@ -290,6 +291,6 @@ stateDiagram-v2
 | REQ-007.2〜3 (権限・退会) | admin-members |
 | REQ-007.4 (本人による退会) | account |
 | D-084 (プライバシーポリシー) | privacy, login, account |
-| REQ-009 (通知: D-086) | account（通知の切り替え）。開いた方法の記録は全画面共通で画面には出さない |
+| REQ-009 (通知: D-086) | account（通知の切り替え）, home（通知の案内: D-087）。開いた方法の記録は全画面共通で画面には出さない |
 | NFR-004.1 (学年枠設定) | admin-lottery |
 | D-009 (モバイルファースト) | 全画面 |

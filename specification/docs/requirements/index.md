@@ -2,7 +2,7 @@
 hide:
 - navigation
 doc_type: requirements
-version: 4.39.0
+version: 4.40.0
 last_updated: '2026-12-28'
 depends_on:
 - business-plan/index.md
@@ -11,7 +11,7 @@ derived_by:
 - database-design/index.md
 - ui-design/index.md
 - infrastructure-design/index.md
-sync_hash: 25393ac44646
+sync_hash: 2736a0f576d5
 dependency_hashes:
   business-plan/index.md: 95db25dcaa0b
 ---
@@ -1156,6 +1156,12 @@ Phase 2 : 残枠配分（投票数・落選救済で重み付け）… 既存
 - **却下した案**: LINE 公式アカウントからのメッセージは、無料枠の通数（月200通）を部員数と回数ですぐに超えるため採らなかった。Firebase Cloud Messaging でまとめて送る案は、Google のサービスへの依存と設定が増えるため採らず、APNs と Web Push に直接送る。Render の Cron Job は有料のため採らなかった
 - **設定**: バックエンド (Render) に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（.p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET`。GitHub の Actions の Secrets に `NOTIFICATIONS_API_URL` と `CRON_SECRET`。iOS アプリは Push Notifications の capability（`App.entitlements` の aps-environment）を持つ。鍵はリポジトリに置かず、未設定の送り先には送らない
 - **トレードオフ**: GitHub Actions の定期実行は数分から数十分遅れることがあり、送信が 8:00・15:00 ちょうどにはならない。公開リポジトリで60日間更新がないと定期実行が止まるため、そのときは Actions の画面から有効にし直す。Render の無料枠では、止まっているバックエンドの起動に1分ほどかかる。届いたかどうかは配信サーバーが受け付けたことまでしか分からない
+
+### D-087: ホームに通知の案内を表示し、その場で通知を有効にできるようにする
+
+- **決定**: メンバーホームの上部（ホーム画面追加の案内の下）に通知の案内を表示する。表示するのは、この端末が通知に対応していて（iOS アプリ、Android の Chrome など）、まだ通知を受け取っておらず、端末の設定で拒否もしていない場合だけとする。「通知を受け取る」を押すとその場で許可を求めて登録し、「閉じる」を押すとこの端末では以後表示しない。登録または拒否の結果を一度表示したあとも、以後は表示しない。止めるのはアカウント画面から行う（D-086）
+- **背景**: 実機でテスト通知が届いたあと、ユーザーから、通知の設定はアカウント画面からしかできないのかと質問があった。メンバーの多くは投票と結果の確認だけでアカウント画面を開かないため、そのままでは通知を受け取る人が増えにくい。ホームに案内を出す案と、アプリを初めて開いたときにすぐ許可を求める案を比べ、ユーザーがホームの案内を選んだ
+- **却下した案**: 起動時にすぐ許可を求める案は、許可される割合は高いが、何の通知かを説明する前に聞くことになる。一度拒否されると iOS の設定アプリからしか戻せないため採らなかった
 
 ## 6. 用語集
 

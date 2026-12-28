@@ -11,7 +11,7 @@ derived_by:
 - ui-design/index.md
 sync_hash: d7cfac1bf4eb
 dependency_hashes:
-  requirements/index.md: 25393ac44646
+  requirements/index.md: 2736a0f576d5
   database-design/index.md: 9b3da7ca1de3
 ---
 

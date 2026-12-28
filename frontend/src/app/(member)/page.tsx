@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ParticipationTable } from "@/components/member/participation-table";
 import { HomeScreenGuide } from "@/components/member/home-screen-guide";
+import { NotificationPrompt } from "@/components/member/notification-prompt";
 import { Quasar } from "@/components/quasar";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Loading } from "@/components/ui/loading";
@@ -154,6 +155,7 @@ export default function MemberPage() {
 
       <main className="space-y-5 px-4">
         <HomeScreenGuide />
+        <NotificationPrompt />
         {home.refreshing && <p role="status" className="text-sm text-gray-500">最新の状態を確認中…</p>}
         {home.error && (
           <ErrorMessage

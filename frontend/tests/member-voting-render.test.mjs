@@ -44,6 +44,7 @@ function setup({ editable = true, open = true, observer = false, own = true, app
     if (name === '@/components/quasar') return {Quasar:()=>null};
     if (name === '@/components/member/participation-table') return {ParticipationTable:()=>null};
     if (name === '@/components/member/home-screen-guide') return {HomeScreenGuide:()=>null};
+    if (name === '@/components/member/notification-prompt') return {NotificationPrompt:()=>null};
     if (name === '@/components/ui/loading') return {Loading:()=>null};
     if (name === '@/components/ui/error-message') return {ErrorMessage:({message})=>React.createElement('p',null,message)};
     return require(name);
