@@ -72,6 +72,11 @@ function LoginOptions() {
           LINE と Apple は別のアカウントとして扱われるため、毎回同じ方法でログインしてください。
         </p>
       </div>
+      <p className="mt-6 text-center">
+        <Link href="/privacy" className="text-xs text-gray-500 underline">
+          プライバシーポリシー
+        </Link>
+      </p>
     </div>
   );
 }

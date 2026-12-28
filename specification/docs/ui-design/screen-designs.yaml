@@ -116,6 +116,10 @@ screens:
           - { id: line-login, type: link, label: "LINEでログイン", destination: "/line", style: "LINE の緑" }
           - { id: apple-signin, type: button, label: "Appleでサインイン", destination: "/api/auth/apple/start（ページ遷移）", style: "黒地・白文字・Apple のロゴ" }
       notice: "初めての方もどちらかのボタンから登録できること、登録時に本名・学年・性別・マネージャー区分を入力すること、LINE と Apple は別のアカウントになるため毎回同じ方法でログインすることを表示"
+      privacy-link:
+        destination: "/privacy"
+        label: "プライバシーポリシー"
+        position: "カードの下 (D-084)"
     states: ["default", "error"]
     transitions:
       - { on: "LINEでログイン", to: "line-login" }
@@ -215,19 +219,41 @@ screens:
       withdrawal:
         notes:
           - "退会すると、投票と抽選の対象から外れ、このアプリを利用できなくなります。"
-          - "これまでの参加の記録は削除されず、代表の画面に残ります。"
+          - "参加した月の参加表と結果には、名前と参加日がそのまま残ります。"
           - "再度利用する場合は、登録したときと同じ方法（LINE または Apple）でもう一度登録すると同じアカウントに戻ります。再登録後は、管理者の承認が済むまで投票できません。"
           - "（代表のみ）代表の権限は引き継がれません。代表が他にいない場合は退会できません。"
         actions:
           - { id: start-withdraw, type: button, label: "退会する", api: "-" }
           - { id: cancel-withdraw, type: button, label: "やめる", api: "-" }
           - { id: confirm-withdraw, type: submit, label: "退会する", api: "DELETE /users/me（409 = 最後の代表）" }
+      privacy-link:
+        destination: "/privacy"
+        label: "プライバシーポリシー"
+        position: "画面の最下部 (D-084)"
       back-link:
         destination: "/"
         label: "← ホームに戻る"
     states: ["default", "confirming", "submitting", "withdrawn", "error"]
     transitions:
       - { on: "退会成功 (204)", to: "退会しました（ログアウトし、その場で表示）" }
+
+  privacy:
+    name: "プライバシーポリシー"
+    path: "/privacy"
+    layout: "auth"
+    references:
+      decisions: ["D-084", "D-075"]
+      apis: []
+      user_stories: ["自分の情報がどう扱われるかを確かめたい", "App Store の審査にプライバシーポリシーの URL を提出したい"]
+    elements:
+      policy:
+        sections: ["取得する情報", "利用目的", "情報を閲覧できる人", "第三者への提供", "外部サービスの利用", "Cookie と端末への保存", "退会と情報の削除", "問い合わせ先", "改定"]
+        access: "ログイン不要（proxy の対象外）"
+        contact: "公開用のメールアドレス（mailto リンク）"
+      back-link:
+        destination: "/"
+        label: "トップへ戻る"
+    states: ["default"]
 
   admin-home:
     name: "管理ホーム（代表）"
@@ -372,5 +398,5 @@ screens:
           - { id: grade, type: button-group, label: "学年", required: false, validation: "1-3。選んだ学年だけ表示。未選択の間は名前を入力したときだけ全学年から検索" }
         visibility: "自分は表示しない"
         actions:
-          - { id: deactivate, type: button, label: "削除 → 行内で確認（論理削除。参加の記録は残る）", api: "DELETE /users/{userId}" }
+          - { id: deactivate, type: button, label: "削除 → 行内で確認（論理削除。参加した月の参加表と結果には名前が残る: D-085）", api: "DELETE /users/{userId}" }
     states: ["default", "confirming", "saving", "done", "error"]

@@ -72,18 +72,17 @@ def test_only_visible_month_assignments_restore_observers(client, make_user, db_
         assert uid not in public_rows(client, member, pm)
 
 
-def test_observers_without_participation_and_deleted_or_other_gender_users_stay_hidden(client, make_user, db_session):
+def test_observers_without_participation_and_other_gender_users_stay_hidden(client, make_user, db_session):
     rep, pm, member, uid = published_month(client, make_user)
     observer, _ = make_user(is_observer=True)
     assert save_participation(client, pm['id'], pm['practices'][0]['id'], observer, True, headers=auth_header(rep)).status_code == 403
     user = db_session.get(User, uid)
     user.is_observer = True
-    for field, value in [('gender', 'female'), ('is_deleted', True)]:
-        user.gender, user.is_deleted = 'male', False
-        setattr(user, field, value)
-        db_session.flush()
-        rows = public_rows(client, rep, pm)
-        assert uid not in rows and observer not in rows
+    # 退会者は参加した月の表に残す (D-085: test_withdrawn_history.py)。別性別のユーザーは出さない
+    user.gender = 'female'
+    db_session.flush()
+    rows = public_rows(client, rep, pm)
+    assert uid not in rows and observer not in rows
 
 
 def test_unpublished_month_does_not_expose_observer_history(client, make_user, db_session):

@@ -109,7 +109,7 @@ function MemberRow({
         <div className="px-4 pb-3">
           <p className={`text-xs font-medium ${remove ? "text-red-700" : "text-brand-700"}`}>
             {remove
-              ? `${member.name} さんを削除しますか？投票・抽選・名簿の対象から外れます。参加の記録は残り、本人が同じ方法で再登録すると同じアカウントに戻りますが、管理者の承認が済むまで投票できません。`
+              ? `${member.name} さんを削除しますか？投票・抽選・名簿の対象から外れます。参加した月の参加表と結果には名前が残り、本人が同じ方法で再登録すると同じアカウントに戻りますが、管理者の承認が済むまで投票できません。`
               : `${member.name} さんに代表権限を付与しますか？付与すると、日程・抽選・結果・メンバー管理をすべて操作できます。`}
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -307,7 +307,7 @@ function MembersContent({ self }: { self: UserProfile }) {
           </div>
           <SearchBox value={query} onChange={setQuery} />
           <p className="text-xs leading-relaxed text-gray-500">
-            卒業・退部したメンバーを、投票・抽選・名簿の対象から外します。参加の記録は残ります。
+            卒業・退部したメンバーを、投票・抽選・名簿の対象から外します。参加した月の参加表と結果には名前が残ります。
           </p>
           <MemberList
             {...listProps}

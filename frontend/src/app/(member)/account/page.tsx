@@ -57,7 +57,7 @@ export default function AccountPage() {
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h1 className="text-lg font-bold text-gray-900">退会しました</h1>
           <p className="mt-2 text-sm text-gray-600">
-            これまでの参加の記録は残ります。{reRegisterText(withdrawnMethod)}
+            参加した月の参加表と結果には名前が残ります。{reRegisterText(withdrawnMethod)}
           </p>
         </section>
       </main>
@@ -99,7 +99,7 @@ export default function AccountPage() {
         <h2 className="font-bold text-gray-900">退会</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600">
           <li>退会すると、投票と抽選の対象から外れ、このアプリを利用できなくなります。</li>
-          <li>これまでの参加の記録は削除されず、代表の画面に残ります。</li>
+          <li>参加した月の参加表と結果には、名前と参加日がそのまま残ります。</li>
           <li>{reRegisterText(user.login_method)}</li>
           {user.role === "representative" && (
             <li>代表の権限は引き継がれません。代表が他にいない場合は退会できません。</li>
@@ -140,6 +140,12 @@ export default function AccountPage() {
           </div>
         )}
       </section>
+
+      <p className="text-center">
+        <Link href="/privacy" className="text-xs text-gray-500 underline">
+          プライバシーポリシー
+        </Link>
+      </p>
     </main>
   );
 }

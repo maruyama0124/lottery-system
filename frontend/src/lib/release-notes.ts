@@ -15,6 +15,14 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-085", category: "表示", title: "退会したメンバーも参加した月の表に表示",
+    changes: ["退会・削除したメンバーも、参加した月の参加表と結果には名前と参加日が残ります。"],
+  },
+  {
+    id: "D-084", category: "お知らせ", title: "プライバシーポリシーを掲載",
+    changes: ["ログイン画面とアカウント画面の下から、取得する情報と取り扱いを記載したプライバシーポリシーを確認できます。"],
+  },
+  {
     id: "D-070", category: "表示", title: "引退後も参加した月の記録を表示",
     changes: ["閲覧専用に切り替えたメンバーも、公開済みの参加割当がある月は参加表・結果表に残ります。"],
   },

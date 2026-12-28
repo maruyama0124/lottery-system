@@ -2,22 +2,22 @@
 hide:
 - navigation
 doc_type: api-design
-version: 2.22.0
-last_updated: '2026-12-27'
+version: 2.23.0
+last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 - database-design/index.md
 derived_by:
 - ui-design/index.md
-sync_hash: a6bfcbb527f7
+sync_hash: 7e752e3c81f3
 dependency_hashes:
-  requirements/index.md: 1ffe50e126c4
+  requirements/index.md: 42167b1cc028
   database-design/index.md: 5a77dbf59813
 ---
 
 # API設計書 — サークル練習参加抽選システム
 
-`GET /practice-months/{pmId}/participation` と管理用 `GET /practice-months/{pmId}/results` のメンバー取得は抽選入力と分離する (D-070)。通常メンバーに加え、その月の有効な練習日にpublished／removingの有効な割当があるobserverも表示する。pendingのみ・削除済み割当・他月の割当ではobserverを追加しない。公開結果の公開前404と管理用結果の代表チェックは維持する。observerの投票・抽選・名簿・追加候補は従来どおり対象外。レスポンスのフィールド追加はない。
+`GET /practice-months/{pmId}/participation` と管理用 `GET /practice-months/{pmId}/results` のメンバー取得は抽選入力と分離する (D-070)。通常メンバーに加え、その月の有効な練習日にpublished／removingの有効な割当があるobserverと退会者 (D-085) も表示する。pendingのみ・削除済み割当・他月の割当ではobserver・退会者を追加しない。抽選後・公開前に退会した人のpendingの割当は、公開時に論理削除する (D-085)。公開結果の公開前404と管理用結果の代表チェックは維持する。observerの投票・抽選・名簿・追加候補は従来どおり対象外。レスポンスのフィールド追加はない。
 
 ## 1. API概要
 

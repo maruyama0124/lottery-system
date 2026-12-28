@@ -65,6 +65,14 @@ class UserRepository:
         user.is_deleted = True
         self.db.flush()
 
+    def withdrawn_ids(self, user_ids: set[str]) -> set[str]:
+        """指定したユーザーのうち退会済み (論理削除) の ID"""
+        if not user_ids:
+            return set()
+        return set(self.db.scalars(select(User.id).where(
+            User.id.in_(user_ids), User.is_deleted.is_(True)
+        )))
+
     def lock_active_representatives(self) -> list[User]:
         """退会で代表が0人にならないことを確かめるため、現役の代表行をロックして返す。
 

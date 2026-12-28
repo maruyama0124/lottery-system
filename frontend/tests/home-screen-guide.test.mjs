@@ -38,6 +38,7 @@ test('checkbox is outside the link and immediately hides the guide without navig
   const store=createHomeGuidePreference(()=>({getItem:()=>null,setItem:()=>{}}));
   const {HomeScreenGuide}=load('src/components/member/home-screen-guide.tsx',{
     '@/lib/home-guide-preference':{createHomeGuidePreference:()=>store,HOME_GUIDE_HIDDEN_KEY},
+    '@/lib/native-line':{isNativeApp:()=>false},
     react:{...React,useSyncExternalStore:(_subscribe,get)=>get()},
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
   });
@@ -54,7 +55,18 @@ test('checkbox is outside the link and immediately hides the guide without navig
 test('server rendering defers the guide until browser preference is known',()=>{
   const {HomeScreenGuide}=load('src/components/member/home-screen-guide.tsx',{
     '@/lib/home-guide-preference':{createHomeGuidePreference:()=>({getSnapshot:()=>false}),HOME_GUIDE_HIDDEN_KEY},
+    '@/lib/native-line':{isNativeApp:()=>false},
     react:{...React,useSyncExternalStore:(_subscribe,_get,getServer)=>getServer()},
+    'next/link':{default:()=>null},
+  });
+  assert.equal(HomeScreenGuide(),null);
+});
+
+test('the guide is not shown inside the iOS app',()=>{
+  const {HomeScreenGuide}=load('src/components/member/home-screen-guide.tsx',{
+    '@/lib/home-guide-preference':{createHomeGuidePreference:()=>({getSnapshot:()=>false}),HOME_GUIDE_HIDDEN_KEY},
+    '@/lib/native-line':{isNativeApp:()=>true},
+    react:{...React,useSyncExternalStore:(_subscribe,get)=>get()},
     'next/link':{default:()=>null},
   });
   assert.equal(HomeScreenGuide(),null);

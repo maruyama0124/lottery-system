@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { createHomeGuidePreference, HOME_GUIDE_HIDDEN_KEY } from "@/lib/home-guide-preference";
+import { isNativeApp } from "@/lib/native-line";
 
 const preference = createHomeGuidePreference(() => window.localStorage);
 function subscribe(listener: () => void) {
@@ -17,7 +18,8 @@ function subscribe(listener: () => void) {
 export function HomeScreenGuide() {
   // ブラウザの設定が読めるまで表示せず、非表示設定済みの案内のちらつきを防ぐ。
   const hidden = useSyncExternalStore(subscribe, preference.getSnapshot, () => true);
-  if (hidden) return null;
+  // iOS アプリの中ではすでにアプリとして使っているため、ホーム画面への追加の案内は出さない
+  if (hidden || isNativeApp()) return null;
   return (
     <section aria-label="ホーム画面への追加ガイド" className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
       <Link href="/help/home-screen"

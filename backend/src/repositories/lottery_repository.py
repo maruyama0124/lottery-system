@@ -172,7 +172,7 @@ class LotteryRepository:
         return list(self.db.scalars(stmt))
 
     def list_result_members(self, gender: str, assignments: list[Assignment]) -> list[User]:
-        """現役メンバーと、対象月に公開済み割当が残るobserver (D-070)。
+        """現役メンバーと、対象月に公開済み割当が残るobserver (D-070)・退会者 (D-085)。
 
         抽選入力のlist_membersとは分離し、observerを抽選へ戻さない。
         removingは再公開まで公開中。pendingだけでは表示対象にしない。
@@ -181,10 +181,13 @@ class LotteryRepository:
             a.user_id for a in assignments
             if not a.is_deleted and a.publish_state in ("published", "removing")
         }
+        # 退会者も参加した月の表には残す (D-085)。退会していない現役メンバーだけは参加がなくても並べる
         stmt = select(User).where(
             User.gender == gender,
-            User.is_deleted.is_(False),
-            or_(and_(User.is_observer.is_(False), User.is_approved.is_(True)), User.id.in_(historical_ids)),
+            or_(
+                and_(User.is_deleted.is_(False), User.is_observer.is_(False), User.is_approved.is_(True)),
+                User.id.in_(historical_ids),
+            ),
         )
         return list(self.db.scalars(stmt))
 

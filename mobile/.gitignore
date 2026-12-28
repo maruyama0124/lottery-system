@@ -1,1 +1,4 @@
 node_modules/
+
+# Xcode が Swift パッケージを開いたときに作る作業用フォルダ
+.swiftpm/

@@ -112,10 +112,12 @@ class ResultCommandService:
         assignments = self.repo.list_assignments(practice_ids)
         if any(a.practice_id in locked_ids and a.publish_state != "published" for a in assignments):
             raise ConflictError("固定日に未確定の割当があります。管理者に確認してください")
+        # 抽選後・公開前に退会した人の割当は公開しない (D-085)。公開済みの割当は参加の記録として残す
+        withdrawn = self.users.withdrawn_ids({a.user_id for a in assignments if a.publish_state == "pending"})
         for a in assignments:
             if a.practice_id in locked_ids:
                 continue
-            if a.publish_state == "removing":
+            if a.publish_state == "removing" or (a.publish_state == "pending" and a.user_id in withdrawn):
                 self.repo.update_assignment_fields(a, is_deleted=True)
             else:
                 self.repo.update_assignment_fields(a, publish_state="published")
