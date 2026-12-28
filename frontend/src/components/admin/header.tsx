@@ -13,13 +13,8 @@ export function AdminHeader({ title }: { title: string }) {
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <h1 className="text-base font-bold text-gray-900">{title}</h1>
         <span className="rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-medium text-white">
-          管理
+          管理画面
         </span>
-        {user && (
-          <span className="text-xs text-gray-500">
-            男女共通の管理権限
-          </span>
-        )}
         </div>
         {user?.role === "representative" && (
           <Link href="/" className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-200 px-2 text-xs font-bold text-brand-700 hover:bg-brand-50">

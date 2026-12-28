@@ -790,12 +790,6 @@ export default function AdminResultsPage() {
                       （保存後、再公開で反映）
                     </span>
                   )}
-                  <span className="text-gray-400">
-                    名前・日付をタップすると行・列に色が付きます
-                  </span>
-                  <span className="text-gray-400">
-                    名前横のつまみで同学年内を並べ替え（このブラウザに保存）
-                  </span>
                 </div>
                 <div className="max-h-[70vh] overflow-auto">
                   <table className="w-full border-collapse text-center text-xs">

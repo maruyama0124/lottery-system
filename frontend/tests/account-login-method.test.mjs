@@ -31,7 +31,7 @@ const base={id:'u',name:'山田 太郎',grade:2,gender:'male',is_manager:false,i
 test('shows the login method and names it in the re-registration guide',()=>{
   const html=render({...base,login_method:'apple'});
   assert.match(html,/ログイン<\/dt><dd[^>]*>Apple</);
-  assert.match(html,/次回もAppleでログインしてください/);
+  assert.doesNotMatch(html,/次回も|代表に連絡/);
   assert.match(html,/再度利用する場合は、Appleでもう一度登録すると同じアカウントに戻ります。再登録後は、管理者の承認が済むまで投票できません。/);
   assert.match(render({...base,login_method:'line'}),/再度利用する場合は、LINEでもう一度登録すると/);
 });

@@ -513,9 +513,11 @@ function PracticeCard({
             <span className="inline-flex items-center gap-1">
               <MapPinIcon width={14} height={14} /> {practice.location}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <UsersIcon width={14} height={14} /> {practice.capacity == null ? "定員未設定（抽選準備で確定）" : `定員 ${practice.capacity}名`}
-            </span>
+            {practice.capacity != null && (
+              <span className="inline-flex items-center gap-1">
+                <UsersIcon width={14} height={14} /> 定員 {practice.capacity}名
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               <VoteIcon width={14} height={14} /> {practice.vote_count}票
             </span>

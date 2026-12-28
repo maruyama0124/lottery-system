@@ -209,8 +209,8 @@ function NextActionCard({ month }: { month: PracticeMonthDetail }) {
 
 // 日程・抽選・結果は下のナビゲーションバーから行けるので、ここにはメンバー管理だけ置く (D-080)
 const MEMBER_ITEMS = [
-  { href: "/admin/members?tab=representative", label: "代表権限の付与", note: "2年生が対象", Icon: UsersIcon },
-  { href: "/admin/members?tab=remove", label: "メンバーの削除", note: "学年・名前で絞り込み", Icon: TrashIcon },
+  { href: "/admin/members?tab=representative", label: "代表権限の付与", Icon: UsersIcon },
+  { href: "/admin/members?tab=remove", label: "メンバーの削除", Icon: TrashIcon },
 ];
 
 function MemberSection() {
@@ -218,15 +218,12 @@ function MemberSection() {
     <section aria-labelledby="member-admin-heading">
       <h2 id="member-admin-heading" className="mb-2 px-1 text-sm font-bold text-gray-700">メンバー管理</h2>
       <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
-        {MEMBER_ITEMS.map(({ href, label, note, Icon }) => (
+        {MEMBER_ITEMS.map(({ href, label, Icon }) => (
           <Link key={href} href={href} className="flex items-center gap-3 px-4 py-3.5 hover:bg-gray-50">
             <span className="flex w-7 justify-center text-gray-500">
               <Icon width={20} height={20} />
             </span>
-            <span className="flex-1">
-              <span className="block text-sm font-medium text-gray-900">{label}</span>
-              <span className="block text-xs text-gray-500">{note}</span>
-            </span>
+            <span className="flex-1 text-sm font-medium text-gray-900">{label}</span>
             <span className="text-gray-400">
               <ChevronRightIcon width={18} height={18} />
             </span>

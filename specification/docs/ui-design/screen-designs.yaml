@@ -159,7 +159,7 @@ screens:
     layout: "member"
     references:
       requirements: ["REQ-004", "REQ-006.1", "REQ-006.4", "REQ-006.5"]
-      decisions: ["D-025", "D-037", "D-038", "D-039", "D-041", "D-043", "D-051", "D-054", "D-055", "D-076", "D-077", "D-081", "D-088", "D-089"]
+      decisions: ["D-025", "D-037", "D-038", "D-039", "D-041", "D-043", "D-051", "D-054", "D-055", "D-076", "D-077", "D-081", "D-088", "D-089", "D-090"]
       apis: ["GET /api/member/home (BFF 一括取得)", "GET /practice-months", "GET /practice-months/{pmId}", "GET /practice-months/{pmId}/votes/me", "PUT /practice-months/{pmId}/votes/me", "GET /practice-months/{pmId}/results/me", "GET /practice-months/{pmId}/participation"]
       user_stories: ["参加したい練習日をまとめて投票したい", "締切前なら投票を変更したい", "自分の参加日と全員の参加表を確認したい"]
     # 投票画面・結果画面は分けず、月の状態で表示を切り替える1枚の画面 (index.md §4.2)
@@ -171,7 +171,7 @@ screens:
       voting:
         visibility: "受付期間中（固定日の先行公開月を含む: D-054）"
         fields:
-          - { id: practice-card, type: toggle, label: "練習日カード（日付・時間・場所・備考）", required: false, validation: "学年限定の日は選択不可で「◯年限定」表示 (D-037)。固定日は「確定済み（変更不可）」 (D-054)" }
+          - { id: practice-card, type: toggle, label: "練習日カード（日付・時間・場所・備考）", required: false, validation: "学年限定の日は選択不可で「◯年限定」表示 (D-037)。固定日は「確定済み」 (D-054)" }
           - { id: deadline, type: text, label: "締切日時", required: false, validation: "-" }
         actions:
           - { id: submit-votes, type: submit, label: "N日を送信／選択せずに送信", api: "PUT /practice-months/{pmId}/votes/me（全置換。409 = 締切後）" }
@@ -186,7 +186,7 @@ screens:
         hide-empty-rows: "参加表の学年・マネージャーのタブに「参加日がない人を隠す」トグル。隠した人数を併記し、このブラウザに保存 (D-081)"
       observer-notice:
         visibility: "閲覧専用 (D-039) の自分の性別の月"
-        message: "閲覧のみ（投票はできません）"
+        message: "閲覧のみ"
         behavior: "投票受付中と同じ練習日カードを選択不可で表示し、送信ボタンを出さない。公開後は参加表だけ"
       approval-notice:
         visibility: "承認待ち (D-077)。この案内とヘッダー以外は表示しない (D-089)"
@@ -224,7 +224,6 @@ screens:
     elements:
       profile-summary:
         fields: ["名前", "学年", "性別", "区分（プレイヤー／マネージャー・代表）", "ログイン（LINE / Apple, D-082）"]
-        note: "登録内容の変更は代表に連絡してください。"
       notification-settings:
         decision: "D-086"
         description: "投票受付の開始、締切当日、抽選結果の公開と参加日の変更をお知らせします。"
@@ -292,8 +291,8 @@ screens:
           - { id: to-lottery, type: link, label: "抽選の実行" }
           - { id: to-results, type: link, label: "結果の確認・微調整" }
           - { id: to-roster, type: link, label: "名簿" }
-          - { id: to-member-representative, type: link, label: "メンバー管理: 代表権限の付与（2年生が対象）", destination: "/admin/members?tab=representative" }
-          - { id: to-member-remove, type: link, label: "メンバー管理: メンバーの削除（学年・名前で絞り込み）", destination: "/admin/members?tab=remove" }
+          - { id: to-member-representative, type: link, label: "メンバー管理: 代表権限の付与", destination: "/admin/members?tab=representative" }
+          - { id: to-member-remove, type: link, label: "メンバー管理: メンバーの削除", destination: "/admin/members?tab=remove" }
     states: ["default", "loading"]
 
   admin-schedule:

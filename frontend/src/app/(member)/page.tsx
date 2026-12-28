@@ -239,7 +239,7 @@ export default function MemberPage() {
               <p className="font-bold text-gray-900">
                 {gender === "male" ? "男子" : "女子"}の練習日程
               </p>
-              <p className="mt-0.5 text-sm text-gray-500">閲覧のみ（投票はできません）</p>
+              <p className="mt-0.5 text-sm text-gray-500">閲覧のみ</p>
             </Card>
             <PracticeSchedule practices={detail?.practices ?? []} />
             {published && participation && (
@@ -307,7 +307,7 @@ export default function MemberPage() {
                         <span className="shrink-0 text-sm font-semibold text-gray-700">
                           {formatTime(practice.starts_at)}〜{formatTime(practice.ends_at)}
                         </span>
-                        <span className="truncate text-sm text-gray-500">
+                        <span className="min-w-0 flex-1 break-words text-sm text-gray-500">
                           {practice.location}
                         </span>
                       </li>
@@ -335,16 +335,28 @@ export default function MemberPage() {
           </>
         )}
 
-        {/* 締切後・結果未公開 — 抽選待ち */}
+        {/* 受付前、または締切後で結果未公開。練習の日時と場所は分かるように日程を出す (D-090) */}
         {currentMonth && ownView && !published && !showVoting && (
-          <Card>
-            <div className="py-6 text-center">
-              <p className="font-bold text-gray-700">抽選結果を待っています</p>
-              <p className="mt-1 text-sm text-gray-500">
-                公開されると表示されます
-              </p>
-            </div>
-          </Card>
+          <>
+            <Card>
+              {now < Date.parse(currentMonth.vote_starts_at) ? (
+                <>
+                  <p className="font-bold text-gray-900">投票の受付前です</p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    受付は{formatDeadline(currentMonth.vote_starts_at)}から始まります
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold text-gray-900">抽選結果を待っています</p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    参加日は結果が公開されると表示されます
+                  </p>
+                </>
+              )}
+            </Card>
+            <PracticeSchedule practices={currentMonth.practices} />
+          </>
         )}
 
         {/* 投票受付中 */}
@@ -365,8 +377,8 @@ export default function MemberPage() {
                 <>
                   <p className="font-bold text-gray-900">
                     {!ownView
-                      ? `${genderLabel}の練習日程（投票はできません）`
-                      : user.is_observer ? "閲覧のみ（投票はできません）" : "承認待ちのため投票できません"}
+                      ? `${genderLabel}の練習日程`
+                      : user.is_observer ? "閲覧のみ" : "承認待ちのため投票できません"}
                   </p>
                   <p className="mt-0.5 text-sm text-gray-500">
                     投票の受付は{formatDeadline(currentMonth.vote_ends_at)}までです
@@ -402,7 +414,7 @@ export default function MemberPage() {
                       <span className="shrink-0 text-sm font-semibold text-gray-400">
                         {formatTime(practice.starts_at)}〜{formatTime(practice.ends_at)}
                       </span>
-                      <span className="min-w-0 truncate text-sm text-gray-400">{practice.location}</span>
+                      <span className="min-w-0 flex-1 break-words text-sm text-gray-400">{practice.location}</span>
                       {practice.allowed_grades && (
                         <span className="ml-auto shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500">
                           {[...practice.allowed_grades].sort().join("・")}年限定
@@ -468,12 +480,12 @@ export default function MemberPage() {
                     <span className="shrink-0 text-sm font-semibold text-gray-600">
                       {formatTime(practice.starts_at)}〜{formatTime(practice.ends_at)}
                     </span>
-                    <span className="truncate text-sm text-gray-500">
+                    <span className="min-w-0 flex-1 break-words text-sm text-gray-500">
                       {practice.location}
                     </span>
                     {locked && (
                       <span className="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-xs font-bold text-gray-500">
-                        確定済み（変更不可）
+                        確定済み
                       </span>
                     )}
                     {/* 備考 (D-041)。練習試合の予定などを投票前に知らせる */}
@@ -562,7 +574,7 @@ function PracticeSchedule({ practices }: { practices: Practice[] }) {
               <span className="shrink-0 text-sm font-semibold text-gray-700">
                 {formatTime(p.starts_at)}〜{formatTime(p.ends_at)}
               </span>
-              <span className="truncate text-sm text-gray-500">{p.location}</span>
+              <span className="min-w-0 flex-1 break-words text-sm text-gray-500">{p.location}</span>
               {p.note && (
                 <span className="w-full text-xs text-gray-400">※ {p.note}</span>
               )}

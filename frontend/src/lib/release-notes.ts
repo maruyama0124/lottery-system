@@ -15,6 +15,14 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-091", category: "表示", title: "画面の説明文を整理",
+    changes: ["見れば分かる説明文を減らし、場所名が長い練習日も行がずれないようにしました。"],
+  },
+  {
+    id: "D-090", category: "表示", title: "抽選前の月にも練習の日程を表示",
+    changes: ["投票の受付前と抽選結果の公開前も、自分の性別の練習日・時間・場所を表示します。"],
+  },
+  {
     id: "D-089", category: "表示", title: "承認待ちの人には練習日程と参加表を非表示",
     changes: ["承認待ちの人には、承認されるまで練習日程・場所と参加表を表示しません。"],
   },

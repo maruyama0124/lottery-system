@@ -13,14 +13,14 @@ const output = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup({ editable = true, open = true, observer = false, own = true, approved = true, status = 'published' } = {}) {
+function setup({ editable = true, open = true, observer = false, own = true, approved = true, status = 'published', before = false } = {}) {
   const user = { id:'u1', name:'テスト会員', gender:'female', role:'member', grade:2, is_manager:false, is_observer:observer, is_approved:approved };
   const practices = ['fixed','open','other'].map((id,i) => ({
     id, practice_date:`2026-08-${10+i}`, starts_at:'18:00', ends_at:'21:00', location:`体育館${i}`,
     capacity:28, allowed_grades:[1,2], note:null,
   }));
   const detail = { id:'m1', gender:own?'female':'male', year_month:'2026-08', status, practices,
-    vote_starts_at:'2000-01-01T00:00:00Z', vote_ends_at:open?'2099-01-01T00:00:00Z':'2001-01-01T00:00:00Z',
+    vote_starts_at:before?'2098-01-01T00:00:00Z':'2000-01-01T00:00:00Z', vote_ends_at:open?'2099-01-01T00:00:00Z':'2001-01-01T00:00:00Z',
   };
   const home = { data:{ user, months:[detail], detail,
     voteStatus:{ practice_month_id:'m1', voted_practice_ids:['fixed','open'], locked_practice_ids:['fixed'], editable },
@@ -68,7 +68,7 @@ test('partial publication renders public result and editable remaining votes', (
   const ui=setup();
   assert.match(ui.html(),/参加する練習 1日/);
   assert.match(ui.html(),/参加できる日を選択してください/);
-  assert.match(ui.html(),/確定済み（変更不可）/);
+  assert.match(ui.html(),/確定済み<\/span>/);
   assert.equal(ui.day('8/10').props.disabled,true);
   assert.equal(ui.day('8/11').props.disabled,false);
   assert.match(ui.html(),/1日を送信/); // 固定日の1票を含めない
@@ -110,7 +110,7 @@ test('cached data without live vote state never enables published voting', () =>
 });
 test('observers see the voting screen but cannot select or submit (D-077)', () => {
   const ui=setup({observer:true, status:'voting', editable:false});
-  assert.match(ui.html(), /閲覧のみ（投票はできません）/);
+  assert.match(ui.html(), />閲覧のみ<\/p>/);
   assert.match(ui.html(), /体育館1/); // 練習日は投票画面と同じ形で見える
   assert.equal(ui.day('8/11').props.disabled, true);
   assert.equal(ui.submit(), undefined);
@@ -130,7 +130,7 @@ test('unapproved users see only the waiting notice, without schedule, places or 
 test('opposite-gender month in its voting period renders the dimmed voting screen (D-083)', () => {
   const ui=setup({own:false, status:'voting', editable:false});
   const html=ui.html();
-  assert.match(html, /男子の練習日程（投票はできません）/);
+  assert.match(html, />男子の練習日程<\/p>/);
   assert.match(html, /投票の受付は/);
   assert.match(html, /体育館1/);
   assert.match(html, /1・2年限定/);
@@ -151,4 +151,13 @@ test('published participation table shows each practice time and place above it'
   const html=ui.html();
   for (const place of ['体育館0','体育館1','体育館2']) assert.match(html,new RegExp(place));
   assert.match(html,/18:00〜21:00/);
+});
+
+test('own-gender month before voting or awaiting results still shows each practice time and place (D-090)', () => {
+  for (const [opts, label] of [[{open:false, status:'closed'}, '抽選結果を待っています'], [{before:true, status:'voting'}, '投票の受付前です']]) {
+    const html=setup(opts).html();
+    assert.match(html,new RegExp(label));
+    for (const place of ['体育館0','体育館1','体育館2']) assert.match(html,new RegExp(place));
+    assert.match(html,/18:00〜21:00/);
+  }
 });

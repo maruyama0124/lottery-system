@@ -90,10 +90,6 @@ export default function AccountPage() {
             <div className="flex gap-3"><dt className="w-16 shrink-0 text-gray-500">ログイン</dt><dd className="text-gray-900">{LOGIN_LABEL[user.login_method]}</dd></div>
           )}
         </dl>
-        <p className="mt-3 text-xs text-gray-500">
-          登録内容の変更は代表に連絡してください。
-          {user.login_method && ` LINE と Apple は別のアカウントになるため、次回も${LOGIN_LABEL[user.login_method]}でログインしてください。`}
-        </p>
       </section>
 
       <NotificationSettings />

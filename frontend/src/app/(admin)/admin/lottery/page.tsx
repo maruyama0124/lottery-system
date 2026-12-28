@@ -7,7 +7,7 @@ import { useState } from "react";
 import { AdminHeader } from "@/components/admin/header";
 import { useAdminGender, useAdminGenderLock } from "@/components/admin/gender-scope";
 import { ErrorMessage } from "@/components/ui/error-message";
-import { CalendarDaysIcon, DicesIcon, TriangleAlertIcon } from "@/components/ui/icons";
+import { DicesIcon, TriangleAlertIcon } from "@/components/ui/icons";
 import { Loading } from "@/components/ui/loading";
 import { apiClient, ApiClientError } from "@/lib/api-client";
 import { useApi } from "@/hooks/use-api";
@@ -80,7 +80,7 @@ function VoteBar({ practice }: { practice: PracticeVoteSummary }) {
           </span>
         ))}
         <span className="ml-auto font-semibold text-gray-600">
-          計 {total}人 / {practice.capacity == null ? "定員未設定" : `確定定員 ${practice.capacity}名`}
+          計 {total}人{practice.capacity != null && ` / 確定定員 ${practice.capacity}名`}
         </span>
       </div>
     </div>
@@ -193,8 +193,6 @@ export default function AdminLotteryPage() {
     }
   };
 
-  const month = months?.find((m) => m.id === monthId);
-
   return (
     <div className="flex min-h-screen flex-col">
       <AdminHeader title="抽選実行" />
@@ -223,20 +221,6 @@ export default function AdminLotteryPage() {
               </option>
             ))}
           </select>
-        )}
-
-        {month && (
-          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-2 text-sm font-bold text-gray-900">抽選の前提</h2>
-            <p className="flex items-center gap-2 text-sm text-gray-700">
-              <CalendarDaysIcon width={18} height={18} />
-              対象: <strong>{formatYearMonth(month.year_month)}</strong>
-              （練習{summary?.practices.length ?? 0}回）
-            </p>
-            <p className="mt-2 text-xs text-gray-500">
-              日ごとに学年別の参加人数を決めてから抽選します。マネージャーは定員外で全参加です。
-            </p>
-          </section>
         )}
 
         {summaryError && <ErrorMessage message="投票状況の取得に失敗しました" />}
@@ -296,7 +280,7 @@ export default function AdminLotteryPage() {
 
                     {/* 学年枠の保存時に、この合計を定員として確定する。 */}
                     <p className="mt-2 text-xs font-semibold text-gray-500">
-                      合計 {total}人（保存すると定員として確定）
+                      合計 {total}人
                     </p>
                   </div>
                 );
