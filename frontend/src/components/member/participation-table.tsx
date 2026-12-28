@@ -77,7 +77,6 @@ export function ParticipationTable({
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <h2 className="font-bold text-gray-900">練習参加表</h2>
-      <p className="mt-0.5 text-sm text-gray-500">誰がどの日に参加するかの一覧</p>
       {order.error && <p role="status" className="mt-1 text-xs text-amber-700">{order.error}</p>}
 
       {/* グループの切り替え。スマホ幅で入り切らないときは折り返して、

@@ -6,7 +6,6 @@ import { AdminHeader } from "@/components/admin/header";
 import { useAdminGender } from "@/components/admin/gender-scope";
 import {
   ChevronRightIcon,
-  DicesIcon,
   TrashIcon,
   UsersIcon,
   CheckIcon,
@@ -50,7 +49,8 @@ const STEP_LABELS = ["日程登録", "投票受付", "抽選", "微調整", "公
 function currentStep(month: PracticeMonthDetail): number {
   if (month.status === "published") return 6;
   if (month.status === "drawn") return 4;
-  if (month.status === "closed" || (month.status === "voting" && isVoteEnded(month))) return 3;
+  // 投票の受付と締切は月の状態ではなく受付期間で決まる (状態は draft → drawn → published)
+  if (isVoteEnded(month) && month.practices.length > 0) return 3;
   if (month.practices.length > 0) return 2;
   return 1;
 }
@@ -152,58 +152,31 @@ function VoteStatusCard({ month }: { month: PracticeMonthDetail }) {
       )}
       <p className="mt-2 text-xs text-gray-500">
         締切: {formatDateTime(month.vote_ends_at)}
-        {ended ? "（締切済み）" : ""}
       </p>
     </div>
   );
 }
 
 function NextActionCard({ month }: { month: PracticeMonthDetail }) {
+  // 次にすることがあるときだけボタンを出す。待つだけの状態は説明文を出さない (D-091)
   const ended = isVoteEnded(month);
-
-  let message: string;
-  let buttonLabel: string | null = null;
-  let buttonHref = "";
-
-  if (month.status === "published") {
-    message = "今月の結果は公開済みです";
-  } else if (month.status === "drawn") {
-    message = "抽選が完了しました。微調整して公開しましょう";
-    buttonLabel = "結果の確認・微調整へ";
-    buttonHref = "/admin/results";
-  } else if (month.status === "closed" || (month.status === "voting" && ended)) {
-    message = "投票が締め切られました。抽選を実行しましょう";
-    buttonLabel = "抽選へ進む";
-    buttonHref = "/admin/lottery";
-  } else if (month.status === "voting" && !ended) {
-    message = "投票受付中です。締切までお待ちください";
-  } else if (month.practices.length === 0) {
-    message = "練習日程を登録しましょう";
-    buttonLabel = "日程管理へ";
-    buttonHref = "/admin/schedule";
-  } else {
-    message = "投票開始までお待ちください";
+  let action: { label: string; href: string } | null = null;
+  if (month.status === "drawn") {
+    action = { label: "結果の確認・微調整へ", href: "/admin/results" };
+  } else if (month.status !== "published" && ended && month.practices.length > 0) {
+    action = { label: "抽選へ進む", href: "/admin/lottery" };
+  } else if (month.status !== "published" && month.practices.length === 0) {
+    action = { label: "日程管理へ", href: "/admin/schedule" };
   }
+  if (!action) return null;
 
   return (
-    <div className="rounded-xl border border-brand-200 bg-brand-50 p-4">
-      <div className="flex items-start gap-3">
-        <span className="text-brand-600">
-          <DicesIcon width={24} height={24} />
-        </span>
-        <div className="flex-1">
-          <p className="text-sm font-semibold leading-relaxed text-gray-900">{message}</p>
-          {buttonLabel && (
-            <Link
-              href={buttonHref}
-              className="mt-3 block w-full rounded-lg bg-brand-600 py-3 text-center text-sm font-bold text-white shadow-sm hover:bg-brand-700"
-            >
-              {buttonLabel}
-            </Link>
-          )}
-        </div>
-      </div>
-    </div>
+    <Link
+      href={action.href}
+      className="block w-full rounded-lg bg-brand-600 py-3 text-center text-sm font-bold text-white shadow-sm hover:bg-brand-700"
+    >
+      {action.label}
+    </Link>
   );
 }
 

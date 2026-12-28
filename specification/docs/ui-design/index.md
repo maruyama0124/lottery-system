@@ -8,9 +8,9 @@ depends_on:
 - requirements/index.md
 - api-design/index.md
 derived_by: []
-sync_hash: a26dbe02d8c1
+sync_hash: b0e7b99d219c
 dependency_hashes:
-  requirements/index.md: 5fe882607560
+  requirements/index.md: 41236314eb58
   api-design/index.md: 734206f90ccb
 ---
 
@@ -197,8 +197,9 @@ stateDiagram-v2
 
 ### 4.3 admin-home — 管理ホーム（代表）
 
-- 月次ステータスのステップ表示（日程登録 → 投票受付 → 抽選 → 微調整 → 公開）で「次にやること」を明示
+- 月次ステータスのステップ表示（日程登録 → 投票受付 → 抽選 → 微調整 → 公開）で「次にやること」を明示。投票受付と締切の段階は受付期間の日時で判定する (D-092)
 - 投票進捗カード（投票済み人数/対象人数）と各管理機能への導線
+- 次にすることがある状態（日程なし・締切後・抽選後）だけ、その画面へのボタンを出す。待つだけの状態に説明文は出さない (D-091)
 - API: `GET /practice-months`
 - 状態: default / loading
 
