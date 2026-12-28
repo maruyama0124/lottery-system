@@ -68,8 +68,8 @@ How to sign in:
 Main features:
 - Vote for the practice dates you want to attend.
 - After the deadline, representatives run a lottery; the results and participant list appear on the home screen.
-- Notifications: Home > "アカウント" > "通知を受け取る". Notifications are sent when voting opens, on the deadline day, and when lottery results are published or changed.
-- Account deletion: Home > "アカウント" (top right) > "退会する".
+- Notifications: tap "通知を受け取る" on the notice at the top of the home screen, or Home > "アカウント" > "通知を受け取る". Notifications are sent when voting opens, on the deadline day, and when lottery results are published or changed.
+- Account deletion: Home > "アカウント" (the link next to your name at the top) > "退会する".
 
 The privacy policy is available at https://lottery-system-blond.vercel.app/privacy
 ```
