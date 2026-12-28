@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from src.api.deps import CurrentUser, Representative
+from src.api.deps import ApprovedUser, Representative
 from src.db.models import PracticeMonth
 from src.db.session import get_db
 from src.repositories.practice_repository import PracticeRepository
@@ -57,7 +57,7 @@ def create_practice_months(data: PracticeMonthBatchCreateRequest, rep: Represent
 
 @router.get("/practice-months", response_model=list[PracticeMonthResponse])
 def list_practice_months(
-    user: CurrentUser,
+    user: ApprovedUser,
     db: DbDep,
     year_month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None,
     gender: Annotated[str | None, Query(pattern=r"^(male|female)$")] = None,
@@ -68,7 +68,7 @@ def list_practice_months(
 
 
 @router.get("/practice-months/{pm_id}", response_model=PracticeMonthDetailResponse)
-def get_practice_month(pm_id: str, user: CurrentUser, db: DbDep) -> PracticeMonthDetailResponse:
+def get_practice_month(pm_id: str, user: ApprovedUser, db: DbDep) -> PracticeMonthDetailResponse:
     pm = PracticeService(db).get_month_for(user, pm_id)
     return _detail(db, pm)
 

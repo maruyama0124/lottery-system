@@ -15,7 +15,8 @@ import { Loading } from "@/components/ui/loading";
 import { apiClient, ApiClientError } from "@/lib/api-client";
 import { useMemberHome } from "@/hooks/use-member-home";
 import { useRequireAuth } from "@/hooks/use-auth";
-import { canVote, type MemberHome } from "@/lib/member-home";
+import { canSeeSchedule, canVote, type MemberHome } from "@/lib/member-home";
+import type { Practice } from "@/types/api";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -149,6 +150,22 @@ export default function MemberPage() {
 
   const assignments = myResults?.assignments ?? [];
 
+  // 承認待ち (D-077 / D-089)。承認されるまで、練習の日程・場所と参加者の名前は表示しない
+  if (!canSeeSchedule(user)) {
+    return (
+      <div className="min-h-screen pb-32">
+        <Header userName={user.name} isRep={user.role === "representative"} />
+        <main className="space-y-5 px-4">
+          <HomeScreenGuide />
+          <Card>
+            <p className="font-bold text-gray-900">管理者の承認待ちです</p>
+            <p className="mt-0.5 text-sm text-gray-500">承認されると、練習日程の確認と投票ができるようになります。</p>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen pb-32">
       <Header userName={user.name} isRep={user.role === "representative"} />
@@ -162,13 +179,6 @@ export default function MemberPage() {
             message={home.data ? `${home.error}。前回取得した情報を表示しているため、最新の変更が反映されていない場合があります。` : home.error}
             onRetry={() => void home.refresh()}
           />
-        )}
-        {/* 承認待ち (D-077)。承認は管理者が行い、画面からの申請や操作はない */}
-        {!user.is_approved && !user.is_observer && (
-          <Card>
-            <p className="font-bold text-gray-900">管理者の承認待ちです</p>
-            <p className="mt-0.5 text-sm text-gray-500">承認されると投票できるようになります。それまでは練習日程の閲覧のみ可能です。</p>
-          </Card>
         )}
 
         {/* 男女の切り替えと月の切り替え (D-038) */}
@@ -231,30 +241,7 @@ export default function MemberPage() {
               </p>
               <p className="mt-0.5 text-sm text-gray-500">閲覧のみ（投票はできません）</p>
             </Card>
-            <Card>
-              {detail && detail.practices.length > 0 ? (
-                <ul className="divide-y divide-gray-100">
-                  {detail.practices.map((p) => (
-                    <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 py-2.5">
-                      <span className="w-20 shrink-0 font-bold text-gray-900">
-                        {formatDate(p.practice_date)}
-                      </span>
-                      <span className="shrink-0 text-sm font-semibold text-gray-700">
-                        {formatTime(p.starts_at)}〜{formatTime(p.ends_at)}
-                      </span>
-                      <span className="truncate text-sm text-gray-500">{p.location}</span>
-                      {p.note && (
-                        <span className="w-full text-xs text-gray-400">※ {p.note}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="py-4 text-center text-sm text-gray-500">
-                  練習日が登録されていません
-                </p>
-              )}
-            </Card>
+            <PracticeSchedule practices={detail?.practices ?? []} />
             {published && participation && (
               <ParticipationTable
                 data={participation}
@@ -329,13 +316,17 @@ export default function MemberPage() {
                 )}
               </Card>
             ) : participation ? (
-              <ParticipationTable
-                data={participation}
-                currentUserId={user.id}
-                currentUserGrade={user.grade}
-                currentUserIsManager={user.is_manager}
-                viewGender={gender ?? user.gender}
-              />
+              <>
+                {/* 参加表だけでは練習の時間と場所が分からないため、日程の一覧を上に出す */}
+                <PracticeSchedule practices={currentMonth.practices} />
+                <ParticipationTable
+                  data={participation}
+                  currentUserId={user.id}
+                  currentUserGrade={user.grade}
+                  currentUserIsManager={user.is_manager}
+                  viewGender={gender ?? user.gender}
+                />
+              </>
             ) : (
               <Card>
                 <Loading />
@@ -554,5 +545,35 @@ function Header({ userName, isRep }: { userName: string; isRep: boolean }) {
 function Card({ children }: { children: React.ReactNode }) {
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">{children}</section>
+  );
+}
+
+// 練習の日付・時間・場所の一覧。公開後の参加表と、異性の月の閲覧で使う
+function PracticeSchedule({ practices }: { practices: Practice[] }) {
+  return (
+    <Card>
+      {practices.length > 0 ? (
+        <ul className="divide-y divide-gray-100">
+          {practices.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 py-2.5">
+              <span className="w-20 shrink-0 font-bold text-gray-900">
+                {formatDate(p.practice_date)}
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-gray-700">
+                {formatTime(p.starts_at)}〜{formatTime(p.ends_at)}
+              </span>
+              <span className="truncate text-sm text-gray-500">{p.location}</span>
+              {p.note && (
+                <span className="w-full text-xs text-gray-400">※ {p.note}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="py-4 text-center text-sm text-gray-500">
+          練習日が登録されていません
+        </p>
+      )}
+    </Card>
   );
 }

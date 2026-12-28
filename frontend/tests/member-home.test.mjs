@@ -13,7 +13,7 @@ function load(path) {
   if (modules.has(path)) return modules.get(path);
   const code = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports, Date, Error, URLSearchParams, setTimeout, console, require: (name) => name.startsWith(".") ? load(resolve(dirname(path), name + ".ts")) : require(name) });
+  vm.runInNewContext(code, { exports, Date, Error, Response, URLSearchParams, setTimeout, console, require: (name) => name.startsWith(".") ? load(resolve(dirname(path), name + ".ts")) : require(name) });
   modules.set(path, exports);
   return exports;
 }
@@ -183,4 +183,16 @@ test("member home store has no device persistence (D-076)", () => {
   assert.ok(!/setItem\([^)]*LEGACY_PREFIX/.test(source));
   assert.ok(!source.includes("MAX_AGE"));
   assert.ok(!source.includes("persist("));
+});
+
+test("unapproved users load only their profile, never schedule or results (D-089)", async () => {
+  const pending = { ...user, is_approved: false };
+  const calls = [];
+  const result = await loadMemberHome(async (path) => {
+    calls.push(path);
+    if (path.endsWith("users/me")) return pending;
+    throw new Response(null, { status: 403 });
+  }, "male", null);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { user: pending, months: [], detail: null, voteStatus: null, myResults: null, participation: null });
+  assert.deepEqual(calls, ["/v1/users/me", "/v1/practice-months?gender=male"]);
 });

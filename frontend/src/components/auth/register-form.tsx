@@ -148,7 +148,7 @@ export function RegisterForm({ greetingName, initialName = "", onSubmit }: Regis
           </div>
 
           <p className="mb-4 text-xs text-gray-500">
-            登録後、管理者の承認が済むまでは練習日程の閲覧のみ可能です。
+            登録後、管理者の承認が済むまでは練習日程の確認と投票はできません。
           </p>
 
           <button

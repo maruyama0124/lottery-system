@@ -23,7 +23,7 @@
 ・前月に参加できなかった人を優先する仕組みがあり、月に最低1回は参加できるよう調整されます
 ・LINE または Apple のアカウントでログインできます
 
-新しく登録した方は、代表の承認が済むと投票できるようになります。
+新しく登録した方は、代表の承認が済むと練習日程の確認と投票ができるようになります。
 ```
 
 ## キーワード（100文字以内、カンマ区切り）
@@ -62,7 +62,8 @@ How to sign in:
 3. New accounts must be approved by a club representative before they can vote.
    During the review period we check for new registrations frequently and approve them manually,
    usually within a few hours. After approval, please reopen the app.
-   Before approval, you can still browse the practice schedule.
+   Before approval, the app shows only a notice that the account is waiting for approval,
+   because the schedule, practice locations and member names are shared only with approved members.
 
 Main features:
 - Vote for the practice dates you want to attend.

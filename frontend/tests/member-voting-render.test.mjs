@@ -38,7 +38,7 @@ function setup({ editable = true, open = true, observer = false, own = true, app
     } };
     if (name === '@/hooks/use-auth') return { useRequireAuth:()=>({user,isLoading:false}) };
     if (name === '@/hooks/use-member-home') return { useMemberHome:()=>home };
-    if (name === '@/lib/member-home') return { canVote:(u)=>!u.is_observer && u.is_approved };
+    if (name === '@/lib/member-home') return { canVote:(u)=>!u.is_observer && u.is_approved, canSeeSchedule:(u)=>u.is_approved || u.is_observer };
     if (name === '@/lib/api-client') return { apiClient:{put:async(path,body)=>calls.push({path,body})}, ApiClientError:class extends Error {} };
     if (name === 'next/link') return { default:({children,...props})=>React.createElement('a',props,children), __esModule:true };
     if (name === '@/components/quasar') return {Quasar:()=>null};
@@ -108,16 +108,23 @@ test('cached data without live vote state never enables published voting', () =>
   assert.equal(ui.submit(),undefined);
   assert.match(ui.html(),/参加する練習 1日/);
 });
-test('observer and unapproved users see the voting screen but cannot select or submit (D-077)', () => {
-  for (const [option, message] of [[{observer:true}, /閲覧のみ（投票はできません）/], [{approved:false}, /承認待ちのため投票できません/]]) {
-    const ui=setup({...option, status:'voting', editable:false});
-    assert.match(ui.html(), message);
-    assert.match(ui.html(), /体育館1/); // 練習日は投票画面と同じ形で見える
-    assert.equal(ui.day('8/11').props.disabled, true);
+test('observers see the voting screen but cannot select or submit (D-077)', () => {
+  const ui=setup({observer:true, status:'voting', editable:false});
+  assert.match(ui.html(), /閲覧のみ（投票はできません）/);
+  assert.match(ui.html(), /体育館1/); // 練習日は投票画面と同じ形で見える
+  assert.equal(ui.day('8/11').props.disabled, true);
+  assert.equal(ui.submit(), undefined);
+  assert.doesNotMatch(ui.html(), /管理者の承認待ちです/);
+});
+
+test('unapproved users see only the waiting notice, without schedule, places or names (D-089)', () => {
+  for (const status of ['voting','published']) {
+    const ui=setup({approved:false, status, editable:false});
+    const html=ui.html();
+    assert.match(html, /管理者の承認待ちです/);
+    assert.doesNotMatch(html, /体育館|18:00|8\/11/);
     assert.equal(ui.submit(), undefined);
   }
-  assert.match(setup({approved:false, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
-  assert.doesNotMatch(setup({observer:true, status:'voting', editable:false}).html(), /管理者の承認待ちです/);
 });
 
 test('opposite-gender month in its voting period renders the dimmed voting screen (D-083)', () => {
@@ -132,4 +139,16 @@ test('opposite-gender month in its voting period renders the dimmed voting scree
   assert.equal(ui.submit(), undefined);
   // 投票期間外は従来どおり日程一覧
   assert.doesNotMatch(setup({own:false, status:'voting', open:false}).html(), /投票の受付は/);
+});
+
+test('published participation table shows each practice time and place above it', () => {
+  const ui=setup({open:false});
+  ui.home.data.participation={practices:[],members:[]};
+  ui.home.data.voteStatus={...ui.home.data.voteStatus, editable:false};
+  const tab=()=>ui.tree && (function find(n){ if(!n||typeof n!=='object')return null; if(Array.isArray(n))return n.map(find).find(Boolean)??null; if(n.type==='button'&&JSON.stringify(n.props.children??'').includes('練習参加表'))return n; return find(n.props?.children); })(ui.tree());
+  assert.doesNotMatch(ui.html(),/体育館1/); // 既定の「自分の参加日」は自分の日だけ
+  tab().props.onClick();
+  const html=ui.html();
+  for (const place of ['体育館0','体育館1','体育館2']) assert.match(html,new RegExp(place));
+  assert.match(html,/18:00〜21:00/);
 });

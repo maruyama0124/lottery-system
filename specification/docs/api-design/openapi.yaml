@@ -293,6 +293,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PracticeMonth'
+        '403': { description: 承認待ち（閲覧専用でない人）は取得できない (D-089) }
 
   /practice-months/batch:
     post:
@@ -380,6 +381,7 @@ paths:
                 $ref: '#/components/schemas/PracticeMonthDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403': { description: 承認待ち（閲覧専用でない人）は取得できない (D-089) }
     put:
       tags: [practice-months]
       summary: 投票期間・枠比率等の更新（代表のみ）
@@ -492,6 +494,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoteStatus'
+        '403': { description: 承認待ち（閲覧専用でない人）は取得できない (D-089) }
     put:
       tags: [votes]
       summary: 投票の登録・変更（practice_id 配列で全置換）
@@ -631,6 +634,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403': { description: 承認待ち（閲覧専用でない人）は取得できない (D-089) }
 
   /practice-months/{pmId}/participation:
     get:
@@ -645,6 +649,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ParticipationTable' }
         '404': { description: 対象月不明・未公開 }
+        '403': { description: 承認待ち（閲覧専用でない人）は取得できない (D-089) }
 
   /practice-months/{pmId}/results:
     get:

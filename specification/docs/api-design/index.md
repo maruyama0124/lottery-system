@@ -2,16 +2,16 @@
 hide:
 - navigation
 doc_type: api-design
-version: 2.24.0
+version: 2.25.0
 last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 - database-design/index.md
 derived_by:
 - ui-design/index.md
-sync_hash: d7cfac1bf4eb
+sync_hash: 734206f90ccb
 dependency_hashes:
-  requirements/index.md: 2736a0f576d5
+  requirements/index.md: 37c5e284b79c
   database-design/index.md: 9b3da7ca1de3
 ---
 
@@ -197,7 +197,7 @@ graph LR
 | メソッド | パス | 概要 | 権限 | 要件 |
 |----------|------|------|------|------|
 | GET | /practice-months/{pmId}/votes/me | 自分の投票状況 | member | REQ-004.4 |
-| PUT | /practice-months/{pmId}/votes/me | 投票の登録・変更（practice_id の配列で全置換）。閲覧専用・承認待ちは 403 (D-077) | member | REQ-004.2, REQ-004.3 |
+| PUT | /practice-months/{pmId}/votes/me | 投票の登録・変更（practice_id の配列で全置換）。閲覧専用・承認待ちは 403 (D-077 / D-089) | member | REQ-004.2, REQ-004.3 |
 
 - 締切後 (`vote_ends_at` 超過) の PUT は `409 CONFLICT` を返す (REQ-004.3)
 
@@ -217,6 +217,7 @@ graph LR
 | GET | /practice-months/{pmId}/results | 全結果（練習日別・メンバー別） | 代表 | REQ-006.2 |
 | POST | /practice-months/{pmId}/publish | 結果の公開 | 代表 | REQ-006.4 |
 
+- 承認待ち（`is_approved = false` かつ閲覧専用でない人）には、`GET /practice-months`・`GET /practice-months/{pmId}`・`GET/PUT /votes/me`・`GET /results/me`・`GET /participation` が `403` を返す。練習の日程・場所と参加者の名前を見せないため (D-089)。BFF のホーム集約は、承認待ちには本人情報だけを返す
 - 未公開 (`status != published`) の `/results/me` は `404` を返す (REQ-006.4)
 - 公開後の微調整は `assignments.publish_state` で保留され、メンバー向けの `/results/me`・`/participation` には再公開まで反映されない。`POST /publish` は公開済みの月にも実行でき、再公開として保留分を確定する (D-044)
 - `GET /results` の `by_member` は性別グループの**全メンバー**を返す。未投票者も `votes_count = 0` で含める（誰が投票していないかを結果画面で把握するため: D-043）

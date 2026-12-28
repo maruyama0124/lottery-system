@@ -1,6 +1,7 @@
 """新規登録者の承認 (D-077)
 
-承認は管理者が DB で行う。未承認の間は日程を閲覧できるが、投票・抽選・名簿・手動割当の対象外。
+承認は管理者が DB で行う。未承認の間は投票・抽選・名簿・手動割当の対象外で、
+練習の日程・場所や参加表も見られない (D-089)。
 """
 from datetime import datetime, timedelta, timezone
 
@@ -50,20 +51,28 @@ def test_new_registration_is_unapproved(client, fake_line) -> None:
     assert me["is_approved"] is False
 
 
-def test_unapproved_user_can_view_schedule_but_cannot_vote(client, fake_line, open_month) -> None:
+def test_unapproved_user_cannot_see_schedule_results_or_vote(client, fake_line, open_month) -> None:
     pm, practice = open_month
     _uid, token = _register(client)
-    detail = client.get(f"/api/v1/practice-months/{pm.id}", headers=auth_header(token))
-    assert detail.status_code == 200
-    assert [p["id"] for p in detail.json()["practices"]] == [practice.id]
-
-    status = client.get(f"/api/v1/practice-months/{pm.id}/votes/me", headers=auth_header(token))
-    assert status.status_code == 200
-    assert status.json()["editable"] is False
-    res = client.put(f"/api/v1/practice-months/{pm.id}/votes/me",
-                     json={"practice_ids": [practice.id]}, headers=auth_header(token))
+    h = auth_header(token)
+    base = f"/api/v1/practice-months/{pm.id}"
+    for path in ["/api/v1/practice-months", base, f"{base}/votes/me", f"{base}/results/me", f"{base}/participation"]:
+        res = client.get(path, headers=h)
+        assert res.status_code == 403, (path, res.text)
+        assert "体育館" not in res.text
+    res = client.put(f"{base}/votes/me", json={"practice_ids": [practice.id]}, headers=h)
     assert res.status_code == 403, res.text
+    # 本人情報・退会・通知の設定は承認前でも使える
+    assert client.get("/api/v1/users/me", headers=h).status_code == 200
 
+
+def test_approved_user_and_observer_can_see_schedule(client, fake_line, open_month, db_session) -> None:
+    pm, _practice = open_month
+    uid, token = _register(client)
+    user = db_session.get(User, uid)
+    user.is_observer = True  # 閲覧専用は承認の有無によらず閲覧できる (D-039)
+    db_session.flush()
+    assert client.get(f"/api/v1/practice-months/{pm.id}", headers=auth_header(token)).status_code == 200
 
 def test_approved_by_db_can_vote(client, fake_line, open_month, db_session) -> None:
     pm, practice = open_month

@@ -15,6 +15,14 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-089", category: "表示", title: "承認待ちの人には練習日程と参加表を非表示",
+    changes: ["承認待ちの人には、承認されるまで練習日程・場所と参加表を表示しません。"],
+  },
+  {
+    id: "D-088", category: "表示", title: "参加表に練習の時間と場所を表示",
+    changes: ["結果公開後の練習参加表の上に、各練習日の時間と場所を表示します。"],
+  },
+  {
     id: "D-087", relatedDecisionIds: ["D-086"], category: "お知らせ", title: "投票受付と抽選結果の通知",
     changes: ["ホームの案内かアカウント画面で設定すると、投票受付の開始・締切当日・結果の公開を通知します。"],
   },

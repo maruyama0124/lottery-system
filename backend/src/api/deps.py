@@ -36,3 +36,14 @@ def require_representative(user: CurrentUser) -> User:
 
 
 Representative = Annotated[User, Depends(require_representative)]
+
+
+def require_approved(user: CurrentUser) -> User:
+    """承認待ちの人には練習の日程・場所や参加者の名前を見せない (D-089)。
+    閲覧専用 (D-039) は代表が DB で設定した人なので対象外。"""
+    if not user.is_approved and not user.is_observer:
+        raise ForbiddenError("管理者の承認待ちです")
+    return user
+
+
+ApprovedUser = Annotated[User, Depends(require_approved)]

@@ -14,19 +14,32 @@ export function userScope(user: UserProfile): string {
   return [user.id, user.gender, user.role, user.grade, user.is_manager, user.is_observer, user.is_approved].join(":");
 }
 
-/** 投票できる本人か。閲覧専用 (D-039) と承認待ち (D-077) は日程の閲覧のみ。 */
+/** 投票できる本人か。閲覧専用 (D-039) は日程の閲覧のみ。承認待ち (D-077) は日程も見られない (D-089)。 */
 export function canVote(user: UserProfile): boolean {
   return !user.is_observer && user.is_approved;
+}
+
+/** 練習の日程・場所と参加表を見られるか。承認待ち (D-089) は見られない。閲覧専用は見られる。 */
+export function canSeeSchedule(user: UserProfile): boolean {
+  return user.is_approved || user.is_observer;
 }
 
 export async function loadMemberHome(
   get: <T>(path: string) => Promise<T>, gender: Gender, monthId: string | null,
 ): Promise<MemberHome> {
   // 認証済みの本人情報と月一覧は並行取得。クライアントの権限情報は信用しない。
+  // 承認待ちの人には月一覧も 403 で返る (D-089)。日程・参加表は取得しない
   const [user, months] = await Promise.all([
     get<UserProfile>("/v1/users/me"),
-    get<PracticeMonth[]>(`/v1/practice-months?gender=${gender}`),
+    get<PracticeMonth[]>(`/v1/practice-months?gender=${gender}`)
+      .catch((error: unknown) => {
+        if (error instanceof Response && error.status === 403) return null;
+        throw error;
+      }),
   ]);
+  if (!canSeeSchedule(user) || !months) {
+    return { user, months: [], detail: null, voteStatus: null, myResults: null, participation: null };
+  }
   const month = monthId ? months.find((m) => m.id === monthId) : months[0];
   if (!month) return { user, months, detail: null, voteStatus: null, myResults: null, participation: null };
   const base = `/v1/practice-months/${month.id}`;

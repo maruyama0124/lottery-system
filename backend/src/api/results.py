@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from src.api.deps import CurrentUser, Representative
+from src.api.deps import ApprovedUser, Representative
 from src.db.session import get_db
 from src.schemas.results import AssignmentBatchRequest, FullResults, MyResults, ParticipationTable
 from src.services.result_query_service import ResultQueryService
@@ -17,12 +17,12 @@ DbDep = Annotated[Session, Depends(get_db)]
 
 
 @router.get("/practice-months/{pm_id}/results/me", response_model=MyResults)
-def my_results(pm_id: str, user: CurrentUser, db: DbDep) -> MyResults:
+def my_results(pm_id: str, user: ApprovedUser, db: DbDep) -> MyResults:
     return ResultQueryService(db).my_results(user, pm_id)
 
 
 @router.get("/practice-months/{pm_id}/participation", response_model=ParticipationTable)
-def participation_table(pm_id: str, user: CurrentUser, db: DbDep) -> ParticipationTable:
+def participation_table(pm_id: str, user: ApprovedUser, db: DbDep) -> ParticipationTable:
     """練習参加表。メンバーも閲覧できる。公開前は 404 (REQ-006.5 / D-025)"""
     return ResultQueryService(db).participation_table(user, pm_id)
 
