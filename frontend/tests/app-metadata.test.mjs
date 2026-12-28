@@ -11,6 +11,7 @@ const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.Comm
 vm.runInNewContext(code,{exports,require(name){
   if(name==='next/font/google')return{Noto_Sans_JP:()=>({variable:'test-font'})};
   if(name==='@/lib/auth-context')return{AuthProvider:()=>null};
+  if(name==='@/components/member/open-reporter')return{OpenReporter:()=>null};
   if(name.endsWith('.css'))return{};
   return require(name);
 }});

@@ -204,18 +204,28 @@ screens:
     states: ["voting", "voted", "closed", "published", "observer", "unapproved", "empty", "loading", "error"]
 
   account:
-    name: "アカウント（退会）"
+    name: "アカウント（通知・退会）"
     path: "/account"
     layout: "member"
     references:
-      requirements: ["REQ-007.4", "REQ-002.2"]
-      decisions: ["D-076"]
-      apis: ["DELETE /users/me"]
-      user_stories: ["サークルを辞めるときに自分で退会したい"]
+      requirements: ["REQ-007.4", "REQ-002.2", "REQ-009.5"]
+      decisions: ["D-076", "D-086"]
+      apis: ["DELETE /users/me", "GET /push/config", "PUT /users/me/push-subscription", "POST /users/me/push-subscription/delete"]
+      user_stories: ["サークルを辞めるときに自分で退会したい", "投票受付や結果の公開を通知で知りたい"]
     elements:
       profile-summary:
         fields: ["名前", "学年", "性別", "区分（プレイヤー／マネージャー・代表）", "ログイン（LINE / Apple, D-082）"]
         note: "登録内容の変更は代表に連絡してください。"
+      notification-settings:
+        decision: "D-086"
+        description: "投票受付の開始、締切当日、抽選結果の公開と参加日の変更をお知らせします。"
+        states:
+          on: "この端末で通知を受け取っています。（ボタン: 通知を止める）"
+          off: "この端末では通知を受け取っていません。（ボタン: 通知を受け取る）"
+          denied: "端末の設定で通知が許可されていません。設定から通知を許可してください。"
+          line: "LINE アプリ内では通知を受け取れません。iPhone はクエーさんのアプリ、Android は Chrome で開いてください。"
+          unsupported: "この画面では通知を受け取れません。iPhone はクエーさんのアプリ、Android は Chrome で開いてください。"
+        note: "許可を求めるのはボタンを押したときだけ。ログアウトするとその端末への通知を止める"
       withdrawal:
         notes:
           - "退会すると、投票と抽選の対象から外れ、このアプリを利用できなくなります。"

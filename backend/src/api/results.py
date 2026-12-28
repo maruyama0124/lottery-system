@@ -1,7 +1,7 @@
 """結果エンドポイント — 結果取得・微調整の一括保存・公開。"""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from src.api.deps import CurrentUser, Representative
@@ -9,6 +9,7 @@ from src.db.session import get_db
 from src.schemas.results import AssignmentBatchRequest, FullResults, MyResults, ParticipationTable
 from src.services.result_query_service import ResultQueryService
 from src.services.result_command_service import ResultCommandService
+from src.services.notification_service import deliver_in_background
 
 router = APIRouter(tags=["results"])
 
@@ -41,6 +42,10 @@ def save_assignments(pm_id: str, data: AssignmentBatchRequest, rep: Representati
 
 
 @router.post("/practice-months/{pm_id}/publish", status_code=status.HTTP_204_NO_CONTENT)
-def publish_results(pm_id: str, rep: Representative, db: DbDep) -> Response:
-    ResultCommandService(db).publish(rep, pm_id)
+def publish_results(pm_id: str, rep: Representative, db: DbDep, background: BackgroundTasks) -> Response:
+    notification_id = ResultCommandService(db).publish(rep, pm_id)
+    # 公開を確定してから、応答の後で通知を送る (D-086)。送信の遅れで公開の応答を待たせない
+    db.commit()
+    if notification_id:
+        background.add_task(deliver_in_background, db, notification_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

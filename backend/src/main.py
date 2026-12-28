@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from src.api import auth, health, lottery, practice_months, results, users, votes
+from src.api import auth, health, lottery, notifications, practice_months, results, users, votes
 from src.core.errors import AppError
 import logging
 
@@ -56,6 +56,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    # /users/me/... を /users/{user_id} より先に登録する
+    app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(practice_months.router, prefix=API_PREFIX)
     app.include_router(votes.router, prefix=API_PREFIX)

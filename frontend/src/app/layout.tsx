@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Noto_Sans_JP } from "next/font/google";
 import { AuthProvider } from "@/lib/auth-context";
+import { OpenReporter } from "@/components/member/open-reporter";
 import "./globals.css";
 
 // デジタル庁デザインシステム（マイナポータル等）が標準とする書体に合わせる。
@@ -31,7 +32,10 @@ export default function RootLayout({
   return (
     <html lang="ja" className={notoSansJP.variable}>
       <body className="font-sans antialiased">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <OpenReporter />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );

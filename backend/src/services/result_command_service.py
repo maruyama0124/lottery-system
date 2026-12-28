@@ -14,12 +14,14 @@ from src.repositories.practice_repository import PracticeMonthRepository, Practi
 from src.repositories.user_repository import UserRepository
 from src.schemas.results import AssignmentBatchRequest
 from src.services.practice_service import PracticeService
+from src.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
 
 class ResultCommandService:
     def __init__(self, db: Session) -> None:
+        self.db = db
         self.repo = LotteryRepository(db)
         self.months = PracticeMonthRepository(db)
         self.practices = PracticeRepository(db)
@@ -95,8 +97,10 @@ class ResultCommandService:
 
     # ---------- 公開 (REQ-006.4) ----------
 
-    def publish(self, rep: User, pm_id: str) -> None:
+    def publish(self, rep: User, pm_id: str) -> str | None:
+        """公開・再公開する。送る通知を記録し、その ID を返す (送信は応答後: D-086)"""
         pm = self.practice_service.lock_month_for_rep(rep, pm_id)
+        was_published = pm.status == "published"
         if self.repo.get_active_execution(pm.id) is None:
             raise ConflictError("抽選が未実行のため公開できません")
 
@@ -114,6 +118,11 @@ class ResultCommandService:
             raise ConflictError("固定日に未確定の割当があります。管理者に確認してください")
         # 抽選後・公開前に退会した人の割当は公開しない (D-085)。公開済みの割当は参加の記録として残す
         withdrawn = self.users.withdrawn_ids({a.user_id for a in assignments if a.publish_state == "pending"})
+        # 再公開で参加日が変わる人 (追加・削除予定の割当を持つ人) にだけ通知する (D-086)
+        changed = {
+            a.user_id for a in assignments
+            if a.practice_id not in locked_ids and a.publish_state in ("pending", "removing")
+        } - withdrawn
         for a in assignments:
             if a.practice_id in locked_ids:
                 continue
@@ -143,3 +152,6 @@ class ResultCommandService:
         self.repo.upsert_monthly_results(pm.id, results)
 
         self.months.update_fields(pm, status="published", published_at=utcnow())
+        return NotificationService(self.db).create_for_publish(
+            pm, was_published=was_published, changed_user_ids=changed
+        )

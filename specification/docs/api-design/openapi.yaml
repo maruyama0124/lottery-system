@@ -24,6 +24,8 @@ tags:
     description: 結果取得・微調整・公開
   - name: health
     description: 稼働確認
+  - name: notifications
+    description: 通知 (D-086)
 
 
 paths:
@@ -145,6 +147,81 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /users/me/push-subscription:
+    put:
+      tags: [notifications]
+      summary: この端末を通知の送り先に登録する
+      description: REQ-009.5 / D-086。同じトークンを別の人が登録すると、その人の端末として付け替える
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushSubscriptionRequest' }
+      responses:
+        '204': { description: 登録成功 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/push-subscription/delete:
+    post:
+      tags: [notifications]
+      summary: この端末への通知を止める
+      description: トークン (endpoint の URL を含む) をパスに載せないため、本文で受ける。本人の端末でなければ何もしない
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 1024 }
+      responses:
+        '204': { description: 停止成功 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/open:
+    post:
+      tags: [notifications]
+      summary: 最後に開いた方法を記録する
+      description: REQ-009.6 / D-086。利用状況の集計だけに使う
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [ios_app, standalone, browser, line] }
+      responses:
+        '204': { description: 記録成功 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /push/config:
+    get:
+      tags: [notifications]
+      summary: ブラウザの購読に使う VAPID 公開鍵
+      responses:
+        '200':
+          description: 公開鍵。未設定なら null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [vapid_public_key]
+                properties:
+                  vapid_public_key: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /internal/notifications/run:
+    post:
+      tags: [notifications]
+      summary: 通知の定期実行 (GitHub Actions から1時間ごと)
+      description: 送る時刻を過ぎた受付開始・締切当日の通知を作って送り、送信待ちを送り直す。JWT ではなく合言葉 (CRON_SECRET) で認証する
+      security: []
+      parameters:
+        - { name: Authorization, in: header, required: true, description: "Bearer <CRON_SECRET>", schema: { type: string } }
+      responses:
+        '204': { description: 実行完了 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /users:
     get:
       tags: [users]
@@ -623,6 +700,7 @@ paths:
     post:
       tags: [results]
       summary: 結果の公開（代表のみ）
+      x-notifications: 初めての公開 (再抽選後を含む) は対象者全員に結果公開、公開済みの月の再公開は参加日が変わった人に結果更新の通知を送る (D-086)
       description: REQ-006.4。公開後にメンバーが /results/me を閲覧できる。月次実績 (monthly_member_results) もこの時点で確定。公開済みの月に実行すると再公開となり、保留中の微調整 (publish_state = pending / removing) を確定してメンバーへ反映する (D-044)
       parameters:
         - $ref: '#/components/parameters/PmId'
@@ -779,6 +857,17 @@ components:
         grade: { type: integer, minimum: 1, maximum: 3 }
         gender: { $ref: '#/components/schemas/Gender' }
         is_manager: { type: boolean, default: false }
+
+    PushSubscriptionRequest:
+      type: object
+      description: 通知の送り先の端末 (D-086)。webpush は https の endpoint と p256dh・auth が必須
+      required: [channel, token, platform]
+      properties:
+        channel: { type: string, enum: [apns, webpush] }
+        token: { type: string, maxLength: 1024, description: "apns: デバイストークン / webpush: endpoint URL" }
+        p256dh: { type: string, maxLength: 255, nullable: true }
+        auth: { type: string, maxLength: 255, nullable: true }
+        platform: { type: string, enum: [ios, android, desktop, other] }
 
     UserProfile:
       type: object

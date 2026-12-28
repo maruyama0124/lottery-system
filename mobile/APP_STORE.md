@@ -40,8 +40,9 @@
 - ID > ユーザ ID（LINE / Apple の利用者 ID と、アプリ内の会員 ID）
 - ユーザコンテンツ > その他のユーザコンテンツ（練習日への投票）
 - その他のデータ > その他のデータの種類（学年・性別・マネージャー区分）
+- 使用状況データ > 製品の操作（最後にどの方法でアプリを開いたか。D-086）
 
-メールアドレス、位置情報、連絡先、写真、使用状況データ、診断データは収集していない。解析・広告のツールも入っていない。
+メールアドレス、位置情報、連絡先、写真、診断データは収集していない。解析・広告のツールも入っていない。
 
 ## 暗号化
 
@@ -66,6 +67,7 @@ How to sign in:
 Main features:
 - Vote for the practice dates you want to attend.
 - After the deadline, representatives run a lottery; the results and participant list appear on the home screen.
+- Notifications: Home > "アカウント" > "通知を受け取る". Notifications are sent when voting opens, on the deadline day, and when lottery results are published or changed.
 - Account deletion: Home > "アカウント" (top right) > "退会する".
 
 The privacy policy is available at https://lottery-system-blond.vercel.app/privacy

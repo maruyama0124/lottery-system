@@ -251,6 +251,7 @@ npm run open      # Xcode で開き、Team を選んで実機で実行（シミ�
 - `manual.html` と `specification/docs/` の変更は GitHub Actions（`.github/workflows/pages.yml`）で GitHub Pages に公開される
 - 環境変数は `backend/.env.example` と `frontend/.env.example` を参照。本番の値はそれぞれのホスティング側に設定してあり、リポジトリには含めない
 - Apple でサインインを有効にするには、Vercel に `APPLE_CLIENT_ID`（Services ID）と `APPLE_REDIRECT_URI`（`https://<本番ドメイン>/api/auth/apple/callback`）、Render に `APPLE_CLIENT_IDS` を設定する。未設定の間はボタンを押すと「利用できません」と表示する（D-078）
+- 通知（D-086）を送るには、Render に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（APNs の .p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET` を設定する。GitHub の Actions の Secrets には `NOTIFICATIONS_API_URL`（Render の URL）と `CRON_SECRET`（同じ値）を登録する。`.github/workflows/notifications.yml` が1時間ごとに受付開始・締切当日の通知を送る。未設定の送り先には送らない
 
 ## レビューするときの読む順番
 

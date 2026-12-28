@@ -21,6 +21,8 @@ Table users {
   is_approved boolean [not null, default: true, note: '管理者の承認 (D-077)。新規登録・再登録は false。DB で true にするまで投票・抽選・名簿の対象外']
   role varchar(20) [not null, default: 'member', note: 'member / representative (CHECK)']
   is_deleted boolean [not null, default: false, note: '退会（代表の無効化・本人の退会）。再登録で false に戻す (D-076)']
+  last_open_mode varchar(20) [null, note: '最後に開いた方法: ios_app / standalone / browser / line (CHECK)。集計用 (D-086)']
+  last_opened_at timestamptz [null]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
@@ -140,4 +142,52 @@ Table lottery_settings {
   is_deleted boolean [not null, default: false]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
+}
+
+Table push_subscriptions {
+  id varchar(30) [pk, note: 'psb_ + ULID']
+  user_id varchar(30) [not null, ref: > users.id, note: '同じ端末を別の人が登録し直すと付け替える']
+  channel varchar(10) [not null, note: 'apns (iOS アプリ) / webpush (ブラウザ) (CHECK) (D-086)']
+  token varchar(1024) [not null, unique, note: 'apns: デバイストークン / webpush: endpoint URL']
+  p256dh varchar(255) [null, note: 'Web Push の暗号化用の鍵 (公開情報)']
+  auth varchar(255) [null, note: 'Web Push の暗号化用の鍵 (公開情報)']
+  platform varchar(10) [not null, note: 'ios / android / desktop / other (CHECK)。集計用']
+  is_deleted boolean [not null, default: false, note: '通知の停止・ログアウト・配信サーバーが無効と返した端末']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    user_id
+  }
+}
+
+Table notifications {
+  id varchar(30) [pk, note: 'ntf_ + ULID']
+  practice_month_id varchar(30) [not null, ref: > practice_months.id]
+  kind varchar(20) [not null, note: 'vote_started / vote_closing / published / republished (CHECK) (D-086)']
+  sent_at timestamptz [not null]
+  is_deleted boolean [not null, default: false]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (practice_month_id, kind) [unique, name: 'uq_notifications_month_kind_scheduled', note: 'kind IN (vote_started, vote_closing) の部分一意インデックス。定期実行の二重送信を防ぐ']
+  }
+}
+
+Table notification_deliveries {
+  id varchar(30) [pk, note: 'ntd_ + ULID']
+  notification_id varchar(30) [not null, ref: > notifications.id]
+  user_id varchar(30) [not null, ref: > users.id, note: '誰宛か']
+  subscription_id varchar(30) [not null, ref: > push_subscriptions.id, note: 'どの端末か']
+  status varchar(10) [not null, default: 'pending', note: 'pending / sent / failed / expired (CHECK)。sent は配信サーバーが受け付けたことまで']
+  status_code integer [null, note: '配信サーバーの応答']
+  is_deleted boolean [not null, default: false]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    notification_id
+    status
+  }
 }

@@ -55,6 +55,9 @@ class User(Base, TimestampMixin):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="member")
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # 最後にどの方法で開いたか (D-086)。ios_app / standalone / browser / line。利用状況の集計だけに使う
+    last_open_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def login_method(self) -> str | None:
@@ -69,6 +72,10 @@ class User(Base, TimestampMixin):
         CheckConstraint("grade BETWEEN 1 AND 3", name="ck_users_grade"),
         CheckConstraint("gender IN ('male', 'female')", name="ck_users_gender"),
         CheckConstraint("role IN ('member', 'representative')", name="ck_users_role"),
+        CheckConstraint(
+            "last_open_mode IN ('ios_app', 'standalone', 'browser', 'line')",
+            name="ck_users_last_open_mode",
+        ),
         Index("ix_users_gender_grade", "gender", "grade"),
         Index("ix_users_role", "role"),
     )
@@ -249,4 +256,86 @@ class LotterySettings(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("gender IN ('male', 'female')", name="ck_lottery_settings_gender"),
+    )
+
+
+class PushSubscription(Base, TimestampMixin):
+    """通知の送り先の端末 (psb_) — D-086。1行が1台の端末（iOS アプリ、またはブラウザ）"""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(30), ForeignKey("users.id"), nullable=False)
+    # apns … iOS アプリ (token は APNs のデバイストークン)
+    # webpush … ブラウザ (token は購読の endpoint URL。p256dh と auth は暗号化用の公開情報)
+    channel: Mapped[str] = mapped_column(String(10), nullable=False)
+    token: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True)
+    p256dh: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    auth: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    platform: Mapped[str] = mapped_column(String(10), nullable=False)
+    # 解除・ログアウト、または配信先が「この端末はもう無効」と返したら true
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        CheckConstraint("channel IN ('apns', 'webpush')", name="ck_push_subscriptions_channel"),
+        CheckConstraint(
+            "platform IN ('ios', 'android', 'desktop', 'other')", name="ck_push_subscriptions_platform"
+        ),
+        Index("ix_push_subscriptions_user", "user_id"),
+    )
+
+
+class Notification(Base, TimestampMixin):
+    """送った通知 (ntf_) — D-086。1回のお知らせが1行"""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    practice_month_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("practice_months.id"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('vote_started', 'vote_closing', 'published', 'republished')",
+            name="ck_notifications_kind",
+        ),
+        # 定期実行が重なっても、受付開始と締切当日の通知は月ごとに1回だけにする
+        Index(
+            "uq_notifications_month_kind_scheduled",
+            "practice_month_id",
+            "kind",
+            unique=True,
+            postgresql_where="kind IN ('vote_started', 'vote_closing')",
+        ),
+    )
+
+
+class NotificationDelivery(Base, TimestampMixin):
+    """通知の宛先 (ntd_) — D-086。宛先の端末ごとに1行"""
+
+    __tablename__ = "notification_deliveries"
+
+    id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    notification_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("notifications.id"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(String(30), ForeignKey("users.id"), nullable=False)
+    subscription_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("push_subscriptions.id"), nullable=False
+    )
+    # pending … 送信待ち / sent … 配信サーバーが受け付けた / failed … 失敗 / expired … 端末が無効
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'sent', 'failed', 'expired')", name="ck_notification_deliveries_status"
+        ),
+        Index("ix_notification_deliveries_notification", "notification_id"),
+        Index("ix_notification_deliveries_status", "status"),
     )

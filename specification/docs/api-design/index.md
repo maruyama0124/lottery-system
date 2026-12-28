@@ -2,17 +2,17 @@
 hide:
 - navigation
 doc_type: api-design
-version: 2.23.0
+version: 2.24.0
 last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 - database-design/index.md
 derived_by:
 - ui-design/index.md
-sync_hash: 7e752e3c81f3
+sync_hash: d7cfac1bf4eb
 dependency_hashes:
-  requirements/index.md: 42167b1cc028
-  database-design/index.md: 5a77dbf59813
+  requirements/index.md: 25393ac44646
+  database-design/index.md: 9b3da7ca1de3
 ---
 
 # API設計書 — サークル練習参加抽選システム
@@ -150,6 +150,13 @@ graph LR
         L3["GET /results, /results/me"]
         L4["PUT /practice-months/{id}/assignments (微調整)"]
     end
+    subgraph NTF["通知 (D-086)"]
+        N1["PUT /users/me/push-subscription"]
+        N2["POST /users/me/push-subscription/delete"]
+        N3["POST /users/me/open"]
+        N4["GET /push/config"]
+        N5["POST /internal/notifications/run (定期実行)"]
+    end
 ```
 
 ### 認証 (auth)
@@ -218,6 +225,19 @@ graph LR
 - 固定日に対する追加・削除・一括微調整、枠変更、練習日更新・削除は409（同値の枠再送は許可）。投票PUTの全置換では固定日の投票を変えない場合のみ受付する。公開時は固定割当を変更せず、月次実績は月全体を集計する。
 - 固定日の先行公開月では受付期間中の未固定日への投票を許可する (D-054)。`GET /votes/me` は `locked_practice_ids` と、本人の性別・閲覧専用・学年・受付期間・未固定日の有無を考慮したeditableを返す。固定日なしの通常の公開月は投票PUTが409。BFFのホーム集約は受付期間中の公開月では投票状況と公開結果を並行取得し、締切済み公開月では投票取得を省く。
 
+### 通知 (notifications: D-086)
+
+| メソッド | パス | 概要 | 権限 | 要件 |
+|----------|------|------|------|------|
+| GET | /push/config | ブラウザが購読に使う VAPID 公開鍵。未設定なら `vapid_public_key: null` | member | REQ-009 |
+| PUT | /users/me/push-subscription | この端末を通知の送り先に登録する。`channel` は apns（iOS アプリのデバイストークン）か webpush（endpoint と p256dh・auth）。同じ端末を別の人が登録すると付け替える | member | REQ-009.5 |
+| POST | /users/me/push-subscription/delete | この端末への通知を止める。トークン（endpoint の URL を含む）をパスに載せないため本文で受ける POST とする。他人の端末は止めない | member | REQ-009.5 |
+| POST | /users/me/open | 最後に開いた方法（ios_app / standalone / browser / line）を記録する | member | REQ-009.6 |
+| POST | /internal/notifications/run | 定期実行。送る時刻を過ぎた受付開始・締切当日の通知を作って送り、送信待ちを送り直す。`Authorization: Bearer <CRON_SECRET>` が一致しなければ 401 | 合言葉 | REQ-009.1〜2 |
+
+- 結果公開・結果更新は `POST /practice-months/{pmId}/publish` の中で通知と宛先を記録し、公開を確定してから応答の後で送る。新しい API はない
+- 成功はすべて 204（本文なし）
+
 ### 救済係数の内部管理 (D-071)
 
 救済係数の取得・更新APIは提供しない。抽選は既存の男女別DB設定を読み、未作成時は従来どおり0.5で作成する。既存値のリセットや抽選ロジックの変更は行わない。
@@ -241,5 +261,6 @@ graph LR
 | REQ-005 (抽選) | POST /practice-months/{pmId}/lottery, GET /vote-summary, PUT /quotas, GET /executions |
 | REQ-006 (抽選結果) | GET /results/me, GET /results, GET /participation, PUT /practice-months/{pmId}/assignments, POST /publish |
 | REQ-007 (メンバー管理) | GET /users, PUT /users/{userId}/role, DELETE /users/{userId}, DELETE /users/me |
+| REQ-009 (通知) | GET /push/config, PUT /users/me/push-subscription, POST /users/me/push-subscription/delete, POST /users/me/open, POST /internal/notifications/run, POST /publish |
 | NFR-002.3〜4 (アクセス制御) | 全エンドポイントのロール・性別スコープ検証 (403) |
 | NFR-004.1 (学年枠設定) | PUT /practice-months/{pmId}/quotas |

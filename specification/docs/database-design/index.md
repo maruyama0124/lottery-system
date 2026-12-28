@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.13.0
-last_updated: '2026-12-27'
+version: 1.14.0
+last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: 5a77dbf59813
+sync_hash: 9b3da7ca1de3
 dependency_hashes:
-  requirements/index.md: 42167b1cc028
+  requirements/index.md: 25393ac44646
 ---
 
 # DB設計書 — サークル練習参加抽選システム
@@ -44,6 +44,11 @@ erDiagram
     practices ||--o{ votes : "投票対象"
     practices ||--o{ assignments : "参加割当"
     lottery_executions ||--o{ assignments : "生成する"
+    users ||--o{ push_subscriptions : "端末を登録する"
+    practice_months ||--o{ notifications : "通知される"
+    notifications ||--o{ notification_deliveries : "宛先"
+    push_subscriptions ||--o{ notification_deliveries : "送り先"
+    users ||--o{ notification_deliveries : "受け取る"
 
     users {
         varchar id PK "usr_"
@@ -57,6 +62,8 @@ erDiagram
         boolean is_approved "管理者の承認 (D-077)"
         varchar role "member / representative"
         boolean is_deleted
+        varchar last_open_mode "最後に開いた方法 (D-086)"
+        timestamptz last_opened_at
     }
     practice_months {
         varchar id PK "pmn_"
@@ -118,6 +125,28 @@ erDiagram
         varchar gender UK
         numeric rescue_alpha "初期値 0.5。画面・APIから変更不可 (D-071)"
     }
+    push_subscriptions {
+        varchar id PK "psb_"
+        varchar user_id FK
+        varchar channel "apns / webpush"
+        varchar token UK "デバイストークン / endpoint"
+        varchar platform "ios / android / desktop / other"
+        boolean is_deleted "解除・無効"
+    }
+    notifications {
+        varchar id PK "ntf_"
+        varchar practice_month_id FK
+        varchar kind "vote_started / vote_closing / published / republished"
+        timestamptz sent_at
+    }
+    notification_deliveries {
+        varchar id PK "ntd_"
+        varchar notification_id FK
+        varchar user_id FK
+        varchar subscription_id FK
+        varchar status "pending / sent / failed / expired"
+        int status_code
+    }
 ```
 
 ## 3. テーブル定義
@@ -139,6 +168,8 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 | is_approved | boolean | NOT NULL, DEFAULT true（DB にも DEFAULT あり）。新規登録・再登録はアプリが false を入れる | 管理者の承認。false の間は投票不可で、抽選・名簿・手動割当・結果表の対象外。承認は管理者が DB で true にする (D-077) |
 | role | varchar(20) | NOT NULL, DEFAULT 'member', CHECK (member / representative) | member / representative（代表。男女双方の月を管理できる: D-068） |
 | is_deleted | boolean | NOT NULL, DEFAULT false | 退会（論理削除）。代表による無効化 (REQ-007.3) と本人の退会 (REQ-007.4) の両方で使う。退会済みの本人が LINE または Apple で再登録すると同じ行を false に戻し、role は member にする (D-076) |
+| last_open_mode | varchar(20) | NULL 許容, CHECK (ios_app / standalone / browser / line) | 最後にどの方法で開いたか。iOS アプリ・ホーム画面のアプリ・ブラウザ・LINE アプリ内を区別する。利用状況の集計だけに使う (D-086) |
+| last_opened_at | timestamptz | NULL 許容 | last_open_mode を記録した日時 (D-086) |
 | created_at / updated_at | timestamptz | NOT NULL | — |
 
 インデックス: `(gender, grade)`, `(role)` ／ 一意制約: `line_user_id`, `apple_user_id`
@@ -284,6 +315,51 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 
 行はシードスクリプトが男女2行を作る。抽選の実行時に該当する性別の行がなければ、その場で `rescue_alpha = 0.5` の行を作る。`rescue_alpha` を画面や API から変更する手段はなく (D-071)、変えるときは管理者が DB を直接更新する。
 
+### push_subscriptions — 通知の送り先の端末 (D-086)
+
+| カラム | 型 | 制約 | 説明 |
+|--------|----|------|------|
+| id | varchar(30) | PK | `psb_` + ULID |
+| user_id | varchar(30) | NOT NULL, FK → users | 端末を登録した人。同じ端末を別の人が登録し直すと付け替える |
+| channel | varchar(10) | NOT NULL, CHECK (apns / webpush) | apns は iOS アプリ、webpush はブラウザ |
+| token | varchar(1024) | NOT NULL, UNIQUE | apns はデバイストークン、webpush は購読の endpoint URL |
+| p256dh / auth | varchar(255) | NULL 許容 | Web Push の本文を暗号化する鍵（ブラウザが発行する公開情報）。apns では NULL |
+| platform | varchar(10) | NOT NULL, CHECK (ios / android / desktop / other) | 端末の種類。集計用 |
+| is_deleted | boolean | NOT NULL, DEFAULT false | 通知を止めた・ログアウトした、または配信サーバーが無効と返した端末 |
+| created_at / updated_at | timestamptz | NOT NULL | — |
+
+インデックス: `(user_id)` ／ 一意制約: `token`
+
+### notifications — 送った通知 (D-086)
+
+| カラム | 型 | 制約 | 説明 |
+|--------|----|------|------|
+| id | varchar(30) | PK | `ntf_` + ULID |
+| practice_month_id | varchar(30) | NOT NULL, FK → practice_months | どの月の通知か |
+| kind | varchar(20) | NOT NULL, CHECK (vote_started / vote_closing / published / republished) | 受付開始・締切当日・結果公開・結果更新 |
+| sent_at | timestamptz | NOT NULL | 送った日時 |
+| is_deleted | boolean | NOT NULL, DEFAULT false | — |
+| created_at / updated_at | timestamptz | NOT NULL | — |
+
+部分一意インデックス: `(practice_month_id, kind) WHERE kind IN ('vote_started', 'vote_closing')`。定期実行が重なっても受付開始と締切当日は月ごとに1回だけにする。結果公開は再抽選のあとにもう一度送るため、結果更新は変更のたびに送るため、一意にしない。
+
+### notification_deliveries — 通知の宛先 (D-086)
+
+| カラム | 型 | 制約 | 説明 |
+|--------|----|------|------|
+| id | varchar(30) | PK | `ntd_` + ULID |
+| notification_id | varchar(30) | NOT NULL, FK → notifications | どの通知か |
+| user_id | varchar(30) | NOT NULL, FK → users | 誰宛か |
+| subscription_id | varchar(30) | NOT NULL, FK → push_subscriptions | どの端末か |
+| status | varchar(10) | NOT NULL, DEFAULT 'pending', CHECK (pending / sent / failed / expired) | pending は送信待ち。sent は配信サーバー (APNs / ブラウザの配信サーバー) が受け付けた。本人が見たかどうかは記録しない |
+| status_code | integer | NULL 許容 | 配信サーバーの応答（200、201、410 など） |
+| is_deleted | boolean | NOT NULL, DEFAULT false | — |
+| created_at / updated_at | timestamptz | NOT NULL | — |
+
+インデックス: `(notification_id)`, `(status)`
+
+利用状況は SQL で集計する。通知を受け取っている人数は push_subscriptions の有効な行の user_id を重複なく数える。ある通知が届いた人数は notification_deliveries の status = 'sent' の user_id を重複なく数える。開いた方法の内訳は users.last_open_mode で数える。
+
 ## 4. DBML スキーマ
 
 [schema.dbml](schema.dbml) を参照。
@@ -318,6 +394,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 | REQ-006.3 (手動微調整) | assignments.assigned_via = 'manual', lottery_execution_id = NULL, publish_state |
 | REQ-006.4 (公開制御) | practice_months.status, published_at, assignments.publish_state (D-044) |
 | REQ-007.2 (代表権限) | users.role |
+| D-086 (通知) | push_subscriptions, notifications, notification_deliveries, users.last_open_mode / last_opened_at |
 | REQ-007.3 (退会・論理削除) | users.is_deleted |
 | D-039 (閲覧専用) | users.is_observer |
 | REQ-001.7 (新規登録者の承認: D-077) | users.is_approved |

@@ -19,6 +19,7 @@ function render(user){
     'next/navigation':{useRouter:()=>({push(){}})},
     '@/components/ui/error-message':{ErrorMessage:()=>null},
     '@/components/ui/loading':{Loading:()=>null},
+    '@/components/member/notification-settings':{NotificationSettings:()=>null},
     '@/lib/api-client':{apiClient:{},ApiClientError:class extends Error{}},
     '@/hooks/use-auth':{useAuth:()=>({user,isLoading:false,logout:async()=>{}})},
   };

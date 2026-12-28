@@ -50,6 +50,14 @@ def test_engine():
         with engine.begin() as connection:
             with Operations.context(MigrationContext.configure(connection)):
                 add_apple()
+    if not any(c["name"] == "last_open_mode" for c in inspect(engine).get_columns("users")):
+        # 通知のテーブルは create_all が作るので、users に足す列だけを適用する (D-086)
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from migrations.versions.a4d8f2c6e1b7_add_push_notifications import add_open_mode_columns
+        with engine.begin() as connection:
+            with Operations.context(MigrationContext.configure(connection)):
+                add_open_mode_columns()
     yield engine
     engine.dispose()
 

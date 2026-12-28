@@ -11,6 +11,8 @@ const config: CapacitorConfig = {
   plugins: {
     // LINE アプリ経由のログイン (D-079)。LINE ログインのチャネルID（公開情報）
     LineLogin: { channelId: "2010994046" },
+    // 通知 (D-086)。アプリを開いている間に届いた通知もバナーと音で表示する
+    PushNotifications: { presentationOptions: ["banner", "sound", "list"] },
   },
   server: {
     url: "https://lottery-system-blond.vercel.app",

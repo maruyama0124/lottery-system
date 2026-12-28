@@ -10,6 +10,7 @@
   "dependencies": {
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
     "lottery-line-login": "file:plugins/line-login"
   },
   "devDependencies": {

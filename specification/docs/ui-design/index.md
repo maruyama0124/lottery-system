@@ -2,16 +2,16 @@
 hide:
 - navigation
 doc_type: ui-design
-version: 2.31.0
+version: 2.32.0
 last_updated: '2026-12-28'
 depends_on:
 - requirements/index.md
 - api-design/index.md
 derived_by: []
-sync_hash: 4d10be947f09
+sync_hash: b146a1465992
 dependency_hashes:
-  requirements/index.md: 42167b1cc028
-  api-design/index.md: 7e752e3c81f3
+  requirements/index.md: 25393ac44646
+  api-design/index.md: d7cfac1bf4eb
 ---
 
 # 画面設計書 — サークル練習参加抽選システム
@@ -63,7 +63,7 @@ dependency_hashes:
 | 7 | admin-members | メンバー管理（代表権限の付与・メンバーの削除） | /admin/members | 代表 | REQ-007.2〜3, D-080 |
 | 8 | home-screen-guide | ホーム画面追加ガイド | /help/home-screen | 全員（未ログイン可） | D-065 |
 | 9 | admin-updates | アップデート履歴 | /admin/updates | 代表 | REQ-008, D-066 |
-| 10 | account | アカウント（退会） | /account | 全員 | REQ-007.4, D-076 |
+| 10 | account | アカウント（通知・退会） | /account | 全員 | REQ-007.4, REQ-009.5, D-076, D-086 |
 | 11 | privacy | プライバシーポリシー | /privacy | 全員（未ログイン可） | D-084 |
 
 メンバーがやることは「投票する」「結果を見る」の2つだけなので、投票画面・結果画面・プロフィール画面には分けず**ホーム1枚に集約**している。月の状態（投票受付中 / 締切後 / 公開後）で表示が切り替わる。
@@ -255,10 +255,11 @@ stateDiagram-v2
 - API: `PUT /users/{id}/role`, `DELETE /users/{id}`
 - 状態: default / confirming / saving / done / error
 
-### 4.8 account — アカウント（退会）
+### 4.8 account — アカウント（通知・退会）
 
 - メンバーホームのヘッダーの「アカウント」から開く。代表も同じ画面を使う (D-076)
 - 名前・学年・性別・区分と、登録に使ったログイン方法（LINE / Apple, D-082）を表示する。LINE と Apple は別アカウントのため、次回も同じ方法でログインするよう添える。退会の再登録の案内も本人の方法を名指しする。編集はできず、変更は代表に連絡する旨を表示する（REQ-002.2）
+- 「通知」: 投票受付の開始・締切当日・結果の公開と参加日の変更を知らせることを示し、この端末で受け取っているかと「通知を受け取る」/「通知を止める」を表示する (D-086)。許可を求めるのはボタンを押したときだけ。LINE アプリ内・対応しないブラウザでは、iPhone はクエーさんのアプリ、Android は Chrome で開くよう案内し、ボタンは出さない。端末の設定で拒否されている場合は設定から許可するよう案内する。ログアウトするとその端末への通知は止まる
 - 「退会する」→ 確認（「本当に退会しますか？」の「やめる」/「退会する」）の2段階で `DELETE /api/v1/users/me` を呼ぶ (REQ-007.4)
 - 退会前に、投票・抽選の対象から外れること、参加した月の参加表と結果には名前と参加日が残ること (D-085)、登録したときと同じ方法（LINE または Apple）で再登録すると同じアカウントに戻ること、再登録後は管理者の承認が済むまで投票できないこと (D-077)を示す。代表には、権限が引き継がれないことと、他に代表がいない場合は退会できないことも示す
 - 最後の代表で 409 の場合は、サーバーのメッセージ（他のメンバーに代表を引き継いでから退会する）を表示する
@@ -289,5 +290,6 @@ stateDiagram-v2
 | REQ-007.2〜3 (権限・退会) | admin-members |
 | REQ-007.4 (本人による退会) | account |
 | D-084 (プライバシーポリシー) | privacy, login, account |
+| REQ-009 (通知: D-086) | account（通知の切り替え）。開いた方法の記録は全画面共通で画面には出さない |
 | NFR-004.1 (学年枠設定) | admin-lottery |
 | D-009 (モバイルファースト) | 全画面 |

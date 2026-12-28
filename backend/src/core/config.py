@@ -32,6 +32,19 @@ class Settings(BaseSettings):
     def apple_audiences(self) -> list[str]:
         return [v.strip() for v in self.apple_client_ids.split(",") if v.strip()]
 
+    # 通知 (D-086)。iOS アプリへは APNs、ブラウザへは Web Push で送る。未設定の送り先には送らない
+    # APNs の認証キー (.p8) の中身は改行ごと環境変数に入れる。鍵はリポジトリに置かない
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_private_key: str = ""
+    apns_bundle_id: str = "com.ryoyamaruyama.lottery-system"
+    # VAPID の鍵の組 (base64url)。公開鍵はブラウザにも渡す公開情報
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:ryoya.maruyama.0124@gmail.com"
+    # 定期実行 (GitHub Actions) が通知の API を呼ぶときの合言葉
+    cron_secret: str = ""
+
     port: int = 8000
 
     @property

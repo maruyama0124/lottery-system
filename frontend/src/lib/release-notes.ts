@@ -15,6 +15,10 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-086", category: "お知らせ", title: "投票受付と抽選結果の通知",
+    changes: ["アカウント画面で通知を受け取る設定にすると、投票受付の開始・締切当日・結果の公開を通知します。"],
+  },
+  {
     id: "D-085", category: "表示", title: "退会したメンバーも参加した月の表に表示",
     changes: ["退会・削除したメンバーも、参加した月の参加表と結果には名前と参加日が残ります。"],
   },

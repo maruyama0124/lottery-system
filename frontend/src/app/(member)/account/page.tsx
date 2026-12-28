@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { NotificationSettings } from "@/components/member/notification-settings";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Loading } from "@/components/ui/loading";
 import { apiClient, ApiClientError } from "@/lib/api-client";
@@ -94,6 +95,8 @@ export default function AccountPage() {
           {user.login_method && ` LINE と Apple は別のアカウントになるため、次回も${LOGIN_LABEL[user.login_method]}でログインしてください。`}
         </p>
       </section>
+
+      <NotificationSettings />
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h2 className="font-bold text-gray-900">退会</h2>

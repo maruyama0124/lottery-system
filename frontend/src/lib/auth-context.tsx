@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import type { UserProfile } from "@/types/api";
 import { clearMemberHomes, listenForMemberInvalidation } from "@/lib/member-home-store";
 import { userScope } from "@/lib/member-home";
+import { disablePush } from "@/lib/push";
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -85,6 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh, applyUser]);
 
   const logout = useCallback(async () => {
+    // この端末への通知を止めてからログアウトする。端末を別の人が使っても前の人の通知が届かないように (D-086)
+    await disablePush().catch(() => {});
     const res = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     if (!res.ok) throw new Error("ログアウトに失敗しました");
     revision.current++;
