@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from src.api import auth, health, lottery, notifications, practice_months, results, users, votes
+from src.api import auth, health, lottery, notifications, practice_months, results, usage, users, votes
 from src.core.errors import AppError
 import logging
 
@@ -63,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(votes.router, prefix=API_PREFIX)
     app.include_router(lottery.router, prefix=API_PREFIX)
     app.include_router(results.router, prefix=API_PREFIX)
+    app.include_router(usage.router, prefix=API_PREFIX)
 
     return app
 

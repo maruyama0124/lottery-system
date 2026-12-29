@@ -1,0 +1,86 @@
+"""利用状況の集計。代表だけが見られ、数だけを返す"""
+from datetime import date, datetime, time, timedelta, timezone
+
+from src.db.models import (Assignment, MonthlyMemberResult, Notification, NotificationDelivery, Practice,
+                           PracticeMonth, PushSubscription, User, Vote)
+from tests.conftest import auth_header
+
+URL = "/api/v1/usage-metrics"
+
+
+def _month(db, *, gender="male", ended=True):
+    now = datetime.now(timezone.utc)
+    pm = PracticeMonth(id=f"pmn_usage_{gender}", year_month="2099-01", gender=gender, status="published",
+                       vote_starts_at=now - timedelta(days=10),
+                       vote_ends_at=now - timedelta(days=1) if ended else now + timedelta(days=1))
+    db.add(pm)
+    db.flush()
+    practices = []
+    for i in range(2):
+        p = Practice(id=f"prc_usage_{gender}_{i}", practice_month_id=pm.id, practice_date=date(2099, 1, 10 + i),
+                     starts_at=time(18), ends_at=time(21), location="体育館", capacity=1)
+        db.add(p)
+        practices.append(p)
+    db.flush()
+    return pm, practices
+
+
+def test_only_representatives_can_see_usage(client, make_user) -> None:
+    _uid, member = make_user()
+    assert client.get(URL, headers=auth_header(member)).status_code == 403
+    assert client.get(URL).status_code == 401
+
+
+def test_usage_counts_members_votes_lottery_and_notifications(client, db_session, make_user) -> None:
+    _rep, rep = make_user(role="representative")
+    a, _ = make_user()
+    b, _ = make_user()
+    make_user(gender="female", grade=1)
+    make_user(is_observer=True)
+    pending = User(id="usr_usage_pending", line_user_id="Upending", name="承認待ち", grade=1, gender="male",
+                   is_approved=False)
+    db_session.add(pending)
+    db_session.flush()
+    db_session.get(User, a).last_open_mode = "ios_app"
+    db_session.get(User, a).last_opened_at = datetime.now(timezone.utc)
+
+    pm, (p1, p2) = _month(db_session)
+    db_session.add_all([
+        Vote(id="vot_u1", user_id=a, practice_id=p1.id), Vote(id="vot_u2", user_id=a, practice_id=p2.id),
+        Vote(id="vot_u3", user_id=b, practice_id=p1.id),
+        Assignment(id="asg_u1", practice_id=p1.id, user_id=a, assigned_via="guaranteed", publish_state="published"),
+        Assignment(id="asg_u2", practice_id=p2.id, user_id=b, assigned_via="manual", publish_state="published"),
+        MonthlyMemberResult(id="mmr_u1", practice_month_id=pm.id, user_id=a, votes_count=2, wins_count=1, losses_count=1),
+        MonthlyMemberResult(id="mmr_u2", practice_month_id=pm.id, user_id=b, votes_count=1, wins_count=0, losses_count=1),
+        PushSubscription(id="psb_u1", user_id=a, channel="apns", token="tok-a", platform="ios"),
+    ])
+    db_session.flush()
+    ntf = Notification(id="ntf_u1", practice_month_id=pm.id, kind="published", sent_at=datetime.now(timezone.utc))
+    db_session.add(ntf)
+    db_session.flush()
+    db_session.add(NotificationDelivery(id="ntd_u1", notification_id=ntf.id, user_id=a, subscription_id="psb_u1",
+                                        status="sent"))
+    db_session.flush()
+
+    res = client.get(URL, headers=auth_header(rep))
+    assert res.status_code == 200
+    body = res.json()
+
+    m = body["members"]
+    assert (m["active"], m["active_male"], m["active_female"], m["observers"], m["pending"]) == (4, 3, 1, 1, 1)
+    assert body["push"] == {"members_with_push": 1, "members": 4}
+    assert {"mode": "ios_app", "n": 1} in body["open_mode"]
+    assert {"bucket": "d1", "n": 1} in body["recency"]
+    assert body["deliveries"] == [{"kind": "published", "status": "sent", "n": 1}]
+    assert body["push_platform"] == [{"channel": "apns", "platform": "ios", "n": 1}]
+
+    month = body["months"][0]
+    assert (month["practices"], month["capacity"], month["voters"], month["votes"]) == (2, 2, 2, 3)
+    assert (month["eligible_now"], month["assigned"], month["manual"], month["zero_wins"]) == (3, 2, 1, 1)
+    assert body["votes_per_voter"] == [{"days": 1, "n": 1}, {"days": 2, "n": 1}]
+    assert {v["via"] for v in body["assigned_via"]} == {"guaranteed", "manual"}
+
+    # 名前や識別子は返さない
+    text = res.text
+    for secret in ("テスト", "承認待ち", "Upending", "tok-a", a, b):
+        assert secret not in text

@@ -285,3 +285,40 @@ export interface AssignmentBatchRequest {
   expected_month_status: PracticeMonthStatus;
   expected_published_at: string | null;
 }
+
+// 利用状況。人数・件数だけで、個人を特定する値は含まない
+export interface UsageMonth {
+  year_month: string;
+  gender: Gender;
+  status: PracticeMonthStatus;
+  vote_starts_at: string;
+  vote_ends_at: string;
+  practices: number;
+  capacity: number | null;
+  voters: number;
+  votes: number;
+  eligible_now: number;
+  executions: number;
+  assigned: number;
+  manual: number;
+  zero_wins: number;
+}
+
+export interface UsageMetrics {
+  generated_at: string;
+  members: {
+    active: number; active_male: number; active_female: number; managers: number; observers: number;
+    pending: number; pending_oldest_days: number | null; withdrawn: number; registered_30d: number;
+  };
+  by_grade: { gender: Gender; grade: number; n: number }[];
+  open_mode: { mode: string; n: number }[];
+  recency: { bucket: string; n: number }[];
+  push: { members_with_push: number; members: number };
+  push_platform: { channel: string; platform: string; n: number }[];
+  deliveries: { kind: string; status: string; n: number }[];
+  months: UsageMonth[];
+  vote_timing: { bucket: string; n: number }[];
+  votes_per_voter: { days: number; n: number }[];
+  assigned_via: { via: string; n: number }[];
+  inactive_voters: number;
+}
