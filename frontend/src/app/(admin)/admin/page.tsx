@@ -6,7 +6,6 @@ import { AdminHeader } from "@/components/admin/header";
 import { useAdminGender } from "@/components/admin/gender-scope";
 import {
   ChevronRightIcon,
-  ChartColumnIcon,
   TrashIcon,
   UsersIcon,
   CheckIcon,
@@ -270,11 +269,6 @@ export default function AdminHomePage() {
           </>
         ) : null}
         <MemberSection />
-        <Link href="/admin/dashboard" className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3.5 hover:bg-gray-50">
-          <span className="flex w-7 justify-center text-gray-500"><ChartColumnIcon width={20} height={20} /></span>
-          <span className="flex-1 text-sm font-medium text-gray-900">利用状況</span>
-          <span className="text-gray-400"><ChevronRightIcon width={18} height={18} /></span>
-        </Link>
       </main>
     </>
   );
