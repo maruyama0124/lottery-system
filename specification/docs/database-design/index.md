@@ -2,13 +2,13 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.14.0
-last_updated: '2026-12-28'
+version: 1.14.1
+last_updated: '2026-12-29'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: 9b3da7ca1de3
+sync_hash: f30ed6f8ff38
 dependency_hashes:
   requirements/index.md: 41236314eb58
 ---
@@ -88,6 +88,7 @@ erDiagram
         int quota_grade2 "2年枠"
         int quota_grade3 "3年枠 合計=定員"
         boolean is_assignment_locked "管理者による確定日の保護 (D-053)"
+        boolean is_deleted "練習日の削除（抽選後は警告付き）"
     }
     votes {
         varchar id PK "vot_"
@@ -130,6 +131,8 @@ erDiagram
         varchar user_id FK
         varchar channel "apns / webpush"
         varchar token UK "デバイストークン / endpoint"
+        varchar p256dh "Web Push の暗号化用の鍵。apns は NULL"
+        varchar auth "Web Push の暗号化用の鍵。apns は NULL"
         varchar platform "ios / android / desktop / other"
         boolean is_deleted "解除・無効"
     }
