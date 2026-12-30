@@ -336,7 +336,8 @@ export interface RecentRequest {
 }
 
 export interface ServerLoad {
-  since: string;
+  days: number;
+  since: string | null;
   memory_mb: number | null;
   routes: RouteLoad[];
   recent: RecentRequest[];

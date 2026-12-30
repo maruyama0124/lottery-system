@@ -1,4 +1,4 @@
-"""SQLAlchemy モデル — DB設計書 (database-design/index.md v1.2.0) の8テーブル
+"""SQLAlchemy モデル — DB設計書 (database-design/index.md) のテーブル
 
 設計方針 (DB設計書 §1):
 - 主キーは varchar(30)・プレフィックス付き ULID
@@ -338,4 +338,39 @@ class NotificationDelivery(Base, TimestampMixin):
         ),
         Index("ix_notification_deliveries_notification", "notification_id"),
         Index("ix_notification_deliveries_status", "status"),
+    )
+
+
+class ApiOperation(Base, TimestampMixin):
+    """API の操作の一覧 (aop_)。操作の記録が長いパスを毎行持たないよう、ここにまとめる"""
+
+    __tablename__ = "api_operations"
+
+    id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    # ルートの型 (例: /practice-months/{pm_id}/results)。実際の ID は入れない
+    path: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    __table_args__ = (UniqueConstraint("method", "path", name="uq_api_operations_method_path"),)
+
+
+class ApiRequestLog(Base, TimestampMixin):
+    """操作の記録 (arl_)。1回の API の呼び出しが1行。90日を過ぎた行は消す。IP や端末の情報は持たない"""
+
+    __tablename__ = "api_request_logs"
+
+    id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    # ログイン前の操作 (ログイン・登録など) は null
+    user_id: Mapped[str | None] = mapped_column(String(30), ForeignKey("users.id"), nullable=True)
+    operation_id: Mapped[str] = mapped_column(String(30), ForeignKey("api_operations.id"), nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_ms: Mapped[Decimal] = mapped_column(Numeric(9, 1), nullable=False)
+    db_ms: Mapped[Decimal] = mapped_column(Numeric(9, 1), nullable=False)
+    db_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    cpu_ms: Mapped[Decimal] = mapped_column(Numeric(9, 1), nullable=False)
+
+    __table_args__ = (
+        Index("ix_api_request_logs_requested_at", "requested_at"),
+        Index("ix_api_request_logs_user_requested_at", "user_id", "requested_at"),
     )

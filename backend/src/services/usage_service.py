@@ -21,20 +21,17 @@ class UsageService:
     def people(self) -> UsagePeople:
         return UsagePeople.model_validate(self.repo.people())
 
-    def server_load(self) -> ServerLoad:
+    def server_load(self, days: int = 7, viewer_id: str | None = None) -> ServerLoad:
+        """直近 days 日の操作の記録。viewer_id (画面を見ている代表) 自身の操作は除く"""
         render, error = None, None
         try:
             render = render_metrics.fetch()
         except httpx.HTTPError as e:
-            # キーの誤りや回数の制限で読めなくても、API ごとの負荷は返す
+            # キーの誤りや回数の制限で読めなくても、操作の記録は返す
             logger.warning("render metrics unavailable: %s", type(e).__name__)
             error = "Render の数字を読めませんでした"
-        recent = perf.recent()
-        names = self.repo.names(sorted({r["user_id"] for r in recent if r["user_id"]}))
-        rows = []
-        for r in recent:
-            who = names.get(r["user_id"] or "", {})
-            rows.append(RecentRequest(**{k: v for k, v in r.items() if k != "user_id"},
-                                      name=who.get("name"), grade=who.get("grade"), gender=who.get("gender")))
-        return ServerLoad(since=perf.STARTED_AT, memory_mb=perf.memory_mb(), routes=perf.summary(),
-                          recent=rows, render=render, render_error=error)
+        # 書き込み待ちの記録も含めて見せる
+        perf.flush(self.repo.db)
+        load = self.repo.server_load(days, viewer_id)
+        return ServerLoad(days=days, since=load["since"], memory_mb=perf.memory_mb(), routes=load["routes"],
+                          recent=[RecentRequest(**r) for r in load["recent"]], render=render, render_error=error)

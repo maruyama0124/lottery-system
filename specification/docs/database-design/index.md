@@ -2,13 +2,13 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.14.1
-last_updated: '2026-12-29'
+version: 1.15.0
+last_updated: '2026-12-30'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: f30ed6f8ff38
+sync_hash: 137d4688166f
 dependency_hashes:
   requirements/index.md: 41236314eb58
 ---
@@ -23,7 +23,7 @@ PostgreSQL + SQLAlchemy (ORM) を使用する。設計方針:
 - 全テーブルに `created_at` / `updated_at` を付与（どちらも DB の DEFAULT は `now()`。`updated_at` の更新は SQLAlchemy の onupdate で行い、DB のトリガーは使わない）
 - 論理削除は `is_deleted` (boolean)
 - JSON型は `jsonb`
-- 外部キーに ON DELETE の指定はない（既定の NO ACTION）。行は論理削除するため、物理削除は想定しない
+- 外部キーに ON DELETE の指定はない（既定の NO ACTION）。行は論理削除するため、物理削除は想定しない。例外は操作の記録 `api_request_logs` で、`is_deleted` を持たず、90日を過ぎた行を物理削除する
 - 「月 × 性別」を抽選運用の単位とし、`practice_months` が投票期間・公開状態を持つ。学年ごとの参加人数枠は練習日ごとに `practices` が持つ (D-015)。月単位の枠比率 `grade2_ratio` は D-048 で削除した
 - テーブル定義の「DEFAULT」は、特記がない限り SQLAlchemy モデル側の既定値（アプリから INSERT したときに入る値）であり、DB の列定義には DEFAULT が付いていない。DB 側にも DEFAULT があるのは `created_at` / `updated_at`、`users.is_observer`、`users.is_approved`（既定 true）、`practices.is_assignment_locked`、`assignments.publish_state` だけである（いずれも後から列を追加したマイグレーションで server_default を付けたもの）
 - 値の範囲は CHECK 制約で縛る。制約名は `ck_<テーブル名>_<列名>` の形（`assigned_via` のみ `ck_assignments_via`）
@@ -49,6 +49,8 @@ erDiagram
     notifications ||--o{ notification_deliveries : "宛先"
     push_subscriptions ||--o{ notification_deliveries : "送り先"
     users ||--o{ notification_deliveries : "受け取る"
+    users |o--o{ api_request_logs : "操作する"
+    api_operations ||--o{ api_request_logs : "種類"
 
     users {
         varchar id PK "usr_"
@@ -149,6 +151,22 @@ erDiagram
         varchar subscription_id FK
         varchar status "pending / sent / failed / expired"
         int status_code
+    }
+    api_operations {
+        varchar id PK "aop_"
+        varchar method "GET / POST など"
+        varchar path "ルートの型"
+    }
+    api_request_logs {
+        varchar id PK "arl_"
+        varchar user_id FK "ログイン前は NULL"
+        varchar operation_id FK
+        timestamptz requested_at
+        int status
+        numeric total_ms
+        numeric db_ms
+        int db_count
+        numeric cpu_ms
     }
 ```
 
@@ -363,6 +381,40 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 
 利用状況は SQL で集計する。通知を受け取っている人数は push_subscriptions の有効な行の user_id を重複なく数える。ある通知が届いた人数は notification_deliveries の status = 'sent' の user_id を重複なく数える。開いた方法の内訳は users.last_open_mode で数える。
 
+### api_operations — API の操作の一覧
+
+| カラム | 型 | 制約 | 説明 |
+|--------|----|------|------|
+| id | varchar(30) | PK | `aop_` + ULID |
+| method | varchar(10) | NOT NULL | GET / POST / PUT / DELETE |
+| path | varchar(255) | NOT NULL | ルートの型（例: `/practice-months/{pm_id}/results`）。実際の ID は入れない |
+| created_at / updated_at | timestamptz | NOT NULL | — |
+
+一意制約: `(method, path)`。初めて呼ばれた操作を記録するときに行を足す（ON CONFLICT DO NOTHING）。操作の記録が長いパスを毎行持たないように分けている。
+
+### api_request_logs — 操作の記録
+
+| カラム | 型 | 制約 | 説明 |
+|--------|----|------|------|
+| id | varchar(30) | PK | `arl_` + ULID |
+| user_id | varchar(30) | NULL 許容, FK → users | 操作した人。ログイン前の操作（ログイン・登録など）は NULL。名前や学年は持たず、表示するときに users から引く |
+| operation_id | varchar(30) | NOT NULL, FK → api_operations | どの操作か |
+| requested_at | timestamptz | NOT NULL | 受け付けた日時 |
+| status | integer | NOT NULL | 応答の状態コード |
+| total_ms | numeric(9,1) | NOT NULL | 受け付けてから応答するまでの時間 (ms) |
+| db_ms | numeric(9,1) | NOT NULL | そのうち DB を待った時間 (ms) |
+| db_count | integer | NOT NULL | DB への問い合わせの回数 |
+| cpu_ms | numeric(9,1) | NOT NULL | サーバーの CPU 時間 (ms)。プロセス全体の差分なので、同時に処理した操作の分が少し混ざる |
+| created_at / updated_at | timestamptz | NOT NULL | — |
+
+インデックス: `(requested_at)`, `(user_id, requested_at)`
+
+- 1回の API の呼び出しが1行。IP アドレス・端末の情報・トークン・リクエストの中身は保存しない。死活確認 (`/health`)・HEAD・OPTIONS と、どの API にも当たらないアクセスは記録しない
+- 書き込みはレスポンスを返した後に、バックエンドのスレッドが10秒ごとにまとめて行う（`backend/src/core/perf.py`）
+- 環境変数 `PERF_EXCLUDE_USER_IDS`（users.id のカンマ区切り）に入れた利用者の操作は保存しない。開発者自身の操作を数字に混ぜないため
+- 90日を過ぎた行は、書き込みのついでに1時間に1回物理削除する。`is_deleted` は持たない
+- 代表だけが読める。読むときは、見ている代表自身の操作を除く
+
 ## 4. DBML スキーマ
 
 [schema.dbml](schema.dbml) を参照。
@@ -398,6 +450,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 | REQ-006.4 (公開制御) | practice_months.status, published_at, assignments.publish_state (D-044) |
 | REQ-007.2 (代表権限) | users.role |
 | D-086 (通知) | push_subscriptions, notifications, notification_deliveries, users.last_open_mode / last_opened_at |
+| サーバーの負荷の確認（代表） | api_operations, api_request_logs |
 | REQ-007.3 (退会・論理削除) | users.is_deleted |
 | D-039 (閲覧専用) | users.is_observer |
 | REQ-001.7 (新規登録者の承認: D-077) | users.is_approved |

@@ -1,7 +1,7 @@
 """利用状況エンドポイント"""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from src.api.deps import Representative
@@ -21,9 +21,11 @@ def usage_metrics(_rep: Representative, db: DbDep) -> UsageMetrics:
 
 
 @router.get("/usage-metrics/server", response_model=ServerLoad)
-def server_load(_rep: Representative, db: DbDep) -> ServerLoad:
-    """代表のみ。API ごとの負荷 (起動してから) と、Render の CPU・メモリ・リクエスト数 (直近7日)"""
-    return UsageService(db).server_load()
+def server_load(
+    rep: Representative, db: DbDep, days: Annotated[int, Query(ge=1, le=90)] = 7
+) -> ServerLoad:
+    """代表のみ。直近 days 日の操作ごとの負荷と操作の記録 (見ている代表自身の操作は除く)、Render の CPU・メモリ・リクエスト数 (直近7日)"""
+    return UsageService(db).server_load(days=days, viewer_id=rep.id)
 
 
 @router.get("/usage-metrics/people", response_model=UsagePeople)

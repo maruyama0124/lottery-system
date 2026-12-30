@@ -2,6 +2,9 @@
 
 create_app() を分離してテスタビリティを確保する (backend-init 方針の踏襲)。
 """
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -15,12 +18,24 @@ import logging
 API_PREFIX = "/api/v1"
 logging.basicConfig(level=logging.INFO)
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """操作の記録を DB に書くスレッドを動かす (src/core/perf.py)。テストの TestClient は with で使わないので動かない"""
+    from src.db.session import SessionLocal
+
+    perf.start_writer(SessionLocal)
+    yield
+    perf.stop_writer()
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="サークル練習参加抽選システム API",
         version="1.0.0",
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
+        lifespan=lifespan,
     )
 
     @app.exception_handler(AppError)

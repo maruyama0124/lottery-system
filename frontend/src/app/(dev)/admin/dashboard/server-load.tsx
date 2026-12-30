@@ -1,6 +1,6 @@
 "use client";
 
-// 利用状況の画面の「サーバーの負荷」。Render の CPU・メモリ・リクエスト数 (直近7日) と、API ごとの負荷 (バックエンドの起動から)
+// 利用状況の画面の「サーバーの負荷」。Render の CPU・メモリ・リクエスト数 (直近7日) と、操作の記録 (api_request_logs。90日まで残る) の集計
 import { useMemo, useState } from "react";
 import type { RecentRequest, RouteLoad, ServerLoad } from "@/types/api";
 
@@ -8,42 +8,43 @@ const BAR = "#257de0";
 const MB = 1024 * 1024;
 
 const ROUTE_LABEL: Record<string, string> = {
-  "GET /users/me": "自分の情報",
-  "GET /practice-months": "練習月の一覧",
-  "GET /practice-months/{pm_id}": "練習月の詳細",
-  "GET /practice-months/{pm_id}/participation": "参加表",
-  "GET /practice-months/{pm_id}/results/me": "自分の結果",
-  "GET /practice-months/{pm_id}/results": "全結果 (代表)",
-  "GET /practice-months/{pm_id}/vote-summary": "投票集計 (代表)",
-  "GET /practice-months/{pm_id}/votes/me": "自分の投票",
-  "PUT /practice-months/{pm_id}/votes/me": "投票の保存",
-  "POST /practice-months/{pm_id}/lottery": "抽選の実行",
-  "PUT /practice-months/{pm_id}/assignments": "参加日の微調整",
-  "POST /practice-months/{pm_id}/publish": "結果の公開",
-  "POST /users/me/open": "開いた記録",
-  "GET /users": "名簿 (代表)",
-  "POST /auth/line/login": "LINE ログイン",
-  "POST /auth/apple/login": "Apple ログイン",
-  "POST /internal/notifications/run": "通知の定期実行",
-  "GET /usage-metrics": "利用状況",
-  "GET /usage-metrics/server": "サーバーの負荷",
-  "PUT /practice-months/{pm_id}/quotas": "参加人数枠の保存",
-  "GET /practice-months/{pm_id}/executions": "抽選の履歴",
-  "POST /practice-months/batch": "練習月の作成",
-  "PUT /practice-months/{pm_id}": "練習月の編集",
-  "POST /practices/batch": "練習日の追加",
-  "GET /practices/suggestions": "練習日の候補",
-  "DELETE /practices/{practice_id}": "練習日の削除",
-  "GET /practices/{practice_id}/genders": "練習日の男女設定",
-  "PUT /practices/{practice_id}/genders": "練習日の男女設定の保存",
+  "GET /users/me": "ログインの確認（どの画面も最初に行う）",
+  "GET /push/config": "通知の準備（通知の案内・設定を開いたとき）",
+  "POST /users/me/open": "アプリを開いた記録",
+  "GET /practice-months": "ホーム・管理画面: 月の一覧",
+  "GET /practice-months/{pm_id}": "ホーム・管理画面: 月の練習日程",
+  "GET /practice-months/{pm_id}/votes/me": "ホーム: 自分の投票の読み込み",
+  "PUT /practice-months/{pm_id}/votes/me": "ホーム: 投票の保存",
+  "GET /practice-months/{pm_id}/results/me": "ホーム: 自分の参加日",
+  "GET /practice-months/{pm_id}/participation": "ホーム: 参加表",
+  "PUT /users/me/push-subscription": "通知をオンにする",
+  "POST /users/me/push-subscription/delete": "通知をオフにする",
+  "DELETE /users/me": "退会",
+  "POST /auth/line/login": "LINE でログイン",
+  "POST /auth/apple/login": "Apple でログイン",
   "POST /auth/line/register": "LINE で新規登録",
   "POST /auth/apple/register": "Apple で新規登録",
-  "DELETE /users/me": "退会",
-  "PUT /users/{user_id}/role": "代表の任命",
-  "DELETE /users/{user_id}": "メンバーの削除",
-  "GET /push/config": "通知の設定の取得",
-  "PUT /users/me/push-subscription": "通知の登録",
-  "POST /users/me/push-subscription/delete": "通知の解除",
+  "POST /practice-months/batch": "管理 日程: 月の作成",
+  "PUT /practice-months/{pm_id}": "管理 日程: 受付期間の変更",
+  "POST /practices/batch": "管理 日程: 練習日の追加",
+  "GET /practices/suggestions": "管理 日程: 練習日の候補",
+  "DELETE /practices/{practice_id}": "管理 日程: 練習日の削除",
+  "GET /practices/{practice_id}/genders": "管理 日程: 男女の設定の読み込み",
+  "PUT /practices/{practice_id}/genders": "管理 日程: 男女の設定の保存",
+  "GET /practice-months/{pm_id}/vote-summary": "管理 抽選: 投票の集計",
+  "PUT /practice-months/{pm_id}/quotas": "管理 抽選: 参加人数枠の保存",
+  "POST /practice-months/{pm_id}/lottery": "管理 抽選: 抽選の実行",
+  "GET /practice-months/{pm_id}/executions": "管理 抽選: 抽選の履歴",
+  "GET /practice-months/{pm_id}/results": "管理 結果: 全員の結果",
+  "PUT /practice-months/{pm_id}/assignments": "管理 結果: 微調整の保存",
+  "POST /practice-months/{pm_id}/publish": "管理 結果: 公開",
+  "GET /users": "管理: メンバー一覧",
+  "PUT /users/{user_id}/role": "管理: 代表の任命",
+  "DELETE /users/{user_id}": "管理: メンバーの削除",
+  "POST /internal/notifications/run": "通知の定期送信（自動）",
+  "GET /usage-metrics": "利用状況: 全体の数字",
+  "GET /usage-metrics/server": "利用状況: サーバーの負荷",
+  "GET /usage-metrics/people": "利用状況: メンバーの数字",
 };
 
 const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)}秒` : `${Math.round(v)}ms`);
@@ -51,7 +52,13 @@ const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)}秒` : `${Math.r
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export function ServerLoadSection({ data }: { data: ServerLoad }) {
+const period = (d: ServerLoad) => (d.since ? `${fmtTime(d.since)} から` : `直近${d.days}日の記録なし`);
+
+export const PERIODS = [1, 7, 30, 90] as const;
+
+export function ServerLoadSection({ data, days, onDaysChange }: {
+  data: ServerLoad; days: number; onDaysChange: (days: number) => void;
+}) {
   const r = data.render;
   const cpuMax = r ? Math.max(...r.cpu.map((p) => p.v), 0) : 0;
   const cpuAvg = r && r.cpu.length ? r.cpu.reduce((a, p) => a + p.v, 0) / r.cpu.length : 0;
@@ -63,7 +70,13 @@ export function ServerLoadSection({ data }: { data: ServerLoad }) {
 
   return (
     <section className="space-y-5">
-      <h2 className="pt-4 text-lg font-bold text-gray-900">サーバーの負荷</h2>
+      <div className="flex items-center gap-4 pt-4">
+        <h2 className="text-lg font-bold text-gray-900">サーバーの負荷</h2>
+        <select value={days} onChange={(e) => onDaysChange(Number(e.target.value))}
+          className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm">
+          {PERIODS.map((d) => <option key={d} value={d}>直近{d}日</option>)}
+        </select>
+      </div>
 
       {r ? (
         <>
@@ -97,11 +110,11 @@ export function ServerLoadSection({ data }: { data: ServerLoad }) {
         </Card>
       ) : null}
 
-      <Card title={`操作ごとの処理時間（${fmtTime(data.since)} から）`}>
+      <Card title={`操作ごとの処理時間（${period(data)}）`}>
         <RouteTable routes={data.routes} />
       </Card>
 
-      <Card title={`誰がいつ何をしたか（${fmtTime(data.since)} から・新しい順）`}>
+      <Card title={`誰がいつ何をしたか（${period(data)}・新しい順）`}>
         <RecentTable rows={data.recent} />
       </Card>
     </section>

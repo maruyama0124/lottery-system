@@ -139,8 +139,9 @@ class RecentRequest(BaseModel):
 
 
 class ServerLoad(BaseModel):
-    """API ごとの負荷はこのプロセスが起動してからの集計。Render の数字はキー未設定なら null"""
-    since: datetime
+    """操作ごとの負荷と操作の記録は直近 days 日 (保存は90日まで)。Render の数字はキー未設定なら null"""
+    days: int
+    since: datetime | None  # 記録のいちばん古い日時。記録がなければ null
     memory_mb: float | None
     routes: list[RouteLoad]
     recent: list[RecentRequest]

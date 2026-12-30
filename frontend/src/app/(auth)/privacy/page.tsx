@@ -2,6 +2,7 @@
 // App Store の審査ではプライバシーポリシーの URL が必要になるため、ログインせずに読めるページとして置く
 // （proxy.ts の matcher に含めない）。記載内容は実装と一致させること:
 // 保存項目は backend/src/db/models.py、退会の扱いは UserService.withdraw、Cookie は access_token のみ。
+// 操作の記録の保存期間は backend/src/core/perf.py の RETENTION_DAYS。
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -16,6 +17,7 @@ const CONTACT_EMAIL: string | null = "ryoya.maruyama.0124@gmail.com";
 
 // 制定日・改定日。内容を変えたときは更新する
 const ESTABLISHED = "2026年12月28日";
+const REVISED = "2026年12月30日";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -47,6 +49,7 @@ export default function PrivacyPage() {
             <li>本アプリでの利用記録: 練習日への投票内容、抽選の結果</li>
             <li>通知を受け取る設定にした場合: 端末の通知用の識別子（iPhone のアプリでは Apple が発行するデバイストークン、ブラウザでは購読の情報）と、通知を送った記録</li>
             <li>本アプリを開いた方法（iPhone のアプリ、ホーム画面、ブラウザ、LINE アプリ内のいずれか）と日時</li>
+            <li>本アプリでの操作の記録: 操作した日時、操作の種類（投票の保存、結果の表示など）、処理にかかった時間、処理の成否。IP アドレスや端末の情報は記録しません</li>
           </ul>
           <p>
             メールアドレス、電話番号、位置情報、連絡先、写真は取得しません。広告や利用状況の解析のためのツールも使用していません。
@@ -60,6 +63,7 @@ export default function PrivacyPage() {
             <li>抽選結果と練習の参加者一覧の表示</li>
             <li>投票受付の開始・締切や抽選結果の公開などの通知</li>
             <li>アプリの利用状況の把握（通知を受け取っている人数、開いた方法の内訳）</li>
+            <li>処理が遅い操作や不具合の調査と、サーバーの負荷の確認</li>
             <li>サークルの代表者による会員の管理（登録の承認、会員の削除など）</li>
           </ul>
         </Section>
@@ -67,7 +71,7 @@ export default function PrivacyPage() {
         <Section title="3. 情報を閲覧できる人">
           <p>
             氏名、学年、性別、マネージャー区分と抽選の結果は、本アプリを利用する同じサークルの会員が閲覧できます。
-            投票内容と会員の管理に関する情報は、サークルの代表者が閲覧できます。
+            投票内容、会員の管理に関する情報と操作の記録は、サークルの代表者が閲覧できます。
           </p>
           <p>LINE と Apple の利用者 ID は、会員にも代表者にも表示しません。</p>
         </Section>
@@ -101,6 +105,7 @@ export default function PrivacyPage() {
             アカウント画面から退会できます。退会すると、投票と抽選の対象から外れ、本アプリを利用できなくなります。
             参加した月の参加表と抽選結果には、サークルの記録として氏名と参加日が残り、同じサークルの会員と代表者が引き続き閲覧できます。
           </p>
+          <p>操作の記録は90日を過ぎると自動で削除します。</p>
           <p>通知はアカウント画面から止められます。ログアウトすると、その端末への通知も止まります。</p>
           <p>登録した情報の削除を希望する場合は、下記の問い合わせ先までご連絡ください。</p>
         </Section>
@@ -121,7 +126,7 @@ export default function PrivacyPage() {
           <p>本ポリシーの内容は、必要に応じて変更することがあります。変更後の内容は本ページに掲載した時点から適用します。</p>
         </Section>
 
-        <p className="mt-8 text-xs text-gray-500">制定日: {ESTABLISHED}</p>
+        <p className="mt-8 text-xs text-gray-500">制定日: {ESTABLISHED}　改定日: {REVISED}</p>
       </div>
 
       <p className="mt-6 text-center">

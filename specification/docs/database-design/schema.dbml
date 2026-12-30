@@ -1,5 +1,5 @@
 // サークル練習参加抽選システム — DBML スキーマ
-// version: 1.13.0 (database-design/index.md と同期)
+// version: 1.15.0 (database-design/index.md と同期)
 // default は SQLAlchemy モデル側の既定値を含む。DB の列にも DEFAULT があるのは
 // created_at / updated_at (now())、users.is_observer、users.is_approved、practices.is_assignment_locked、
 // assignments.publish_state だけである (index.md §1)
@@ -189,5 +189,36 @@ Table notification_deliveries {
   indexes {
     notification_id
     status
+  }
+}
+
+Table api_operations {
+  id varchar(30) [pk, note: 'aop_ + ULID']
+  method varchar(10) [not null, note: 'GET / POST / PUT / DELETE']
+  path varchar(255) [not null, note: 'ルートの型 (例: /practice-months/{pm_id}/results)。実際の ID は入れない']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (method, path) [unique, name: 'uq_api_operations_method_path']
+  }
+}
+
+Table api_request_logs {
+  id varchar(30) [pk, note: 'arl_ + ULID。90日を過ぎた行は物理削除する (is_deleted なし)']
+  user_id varchar(30) [null, ref: > users.id, note: 'ログイン前の操作は NULL']
+  operation_id varchar(30) [not null, ref: > api_operations.id]
+  requested_at timestamptz [not null]
+  status integer [not null, note: '応答の状態コード']
+  total_ms "numeric(9,1)" [not null]
+  db_ms "numeric(9,1)" [not null]
+  db_count integer [not null]
+  cpu_ms "numeric(9,1)" [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    requested_at
+    (user_id, requested_at)
   }
 }

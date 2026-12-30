@@ -147,12 +147,14 @@ class UsageRepository:
     def people(self) -> dict[str, Any]:
         return self.db.execute(USAGE_PEOPLE_SQL).scalar_one()
 
-    def names(self, user_ids: list[str]) -> dict[str, dict[str, Any]]:
-        """操作の記録に名前と学年を付けるため"""
-        if not user_ids:
-            return {}
-        rows = self.db.execute(text("SELECT id, name, grade, gender FROM users WHERE id = ANY(:ids)"), {"ids": user_ids})
-        return {r.id: {"name": r.name, "grade": r.grade, "gender": r.gender} for r in rows}
+    def server_load(self, days: int, viewer_id: str | None) -> dict[str, Any]:
+        """直近 days 日の操作の記録。viewer_id (画面を見ている代表) 自身の操作は除く"""
+        params = {"days": days, "viewer": viewer_id, "limit": RECENT_LIMIT}
+        return {
+            "since": self.db.execute(SERVER_SINCE_SQL, params).scalar(),
+            "routes": [dict(r._mapping) for r in self.db.execute(SERVER_ROUTES_SQL, params)],
+            "recent": [dict(r._mapping) for r in self.db.execute(SERVER_RECENT_SQL, params)],
+        }
 
 
 # 誰が・どの学年が使っているか (代表だけが見る)。名前・学年・性別までで、LINE / Apple の識別子や端末のトークンは返さない
@@ -203,4 +205,36 @@ SELECT json_build_object(
     WHERE r.is_deleted IS FALSE AND pm.is_deleted IS FALSE AND r.votes_count > 0 AND r.wins_count = 0
   ) t)
 )
+""")
+
+
+# 操作の記録 (api_request_logs)。名前・学年・性別までを返し、利用者の ID は返さない
+RECENT_LIMIT = 3000
+_SERVER_WHERE = """
+  l.requested_at >= now() - make_interval(days => :days)
+  AND (CAST(:viewer AS varchar) IS NULL OR l.user_id IS DISTINCT FROM CAST(:viewer AS varchar))
+"""
+SERVER_SINCE_SQL = text(f"SELECT min(l.requested_at) FROM api_request_logs l WHERE {_SERVER_WHERE}")
+SERVER_ROUTES_SQL = text(f"""
+SELECT o.method, o.path AS route, count(*) AS count, count(*) FILTER (WHERE l.status >= 500) AS errors,
+  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.total_ms)::numeric, 1)::float AS total_ms_median,
+  round(percentile_cont(0.95) WITHIN GROUP (ORDER BY l.total_ms)::numeric, 1)::float AS total_ms_p95,
+  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.db_ms)::numeric, 1)::float AS db_ms_median,
+  coalesce(round(sum(l.db_ms) / nullif(sum(l.total_ms), 0), 3), 0)::float AS db_share,
+  percentile_cont(0.5) WITHIN GROUP (ORDER BY l.db_count)::float AS db_count_median,
+  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.cpu_ms)::numeric, 1)::float AS cpu_ms_median
+FROM api_request_logs l JOIN api_operations o ON o.id = l.operation_id
+WHERE {_SERVER_WHERE}
+GROUP BY o.method, o.path
+ORDER BY count(*) DESC, o.path
+""")
+SERVER_RECENT_SQL = text(f"""
+SELECT l.requested_at AS at, u.name, u.grade, u.gender, o.method, o.path AS route, l.status,
+  l.total_ms::float AS total_ms, l.db_ms::float AS db_ms, l.db_count, l.cpu_ms::float AS cpu_ms
+FROM api_request_logs l
+JOIN api_operations o ON o.id = l.operation_id
+LEFT JOIN users u ON u.id = l.user_id
+WHERE {_SERVER_WHERE}
+ORDER BY l.requested_at DESC
+LIMIT :limit
 """)

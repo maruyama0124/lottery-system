@@ -99,6 +99,7 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     client.get("/api/v1/practice-months/pmn_missing", headers=auth_header(member))
     assert client.get(SERVER := "/api/v1/usage-metrics/server", headers=auth_header(member)).status_code == 403
 
+    client.get("/api/v1/users/me", headers=auth_header(rep))  # 見ている代表自身の操作は出さない
     monkeypatch.setattr(render_metrics, "fetch", lambda: None)
     body = client.get(SERVER, headers=auth_header(rep)).json()
     routes = {f"{r['method']} {r['route']}": r for r in body["routes"]}
@@ -106,6 +107,7 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     assert all(r["route"].startswith("/") and r["method"] not in ("HEAD", "OPTIONS") for r in body["routes"])
     assert set(routes) == {"GET /users/me", "GET /practice-months/{pm_id}", "GET /usage-metrics/server"}
     me = routes["GET /users/me"]
+    assert all(r["name"] != "テスト 太郎1" for r in body["recent"])  # 代表は最初に作ったユーザー
     assert me["count"] == 1 and me["db_count_median"] >= 1 and me["total_ms_median"] > 0
     assert routes["GET /practice-months/{pm_id}"]["count"] == 1
     assert body["render"] is None and body["render_error"] is None
@@ -113,6 +115,43 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     me_rows = [r for r in body["recent"] if r["route"] == "/users/me"]
     assert me_rows and me_rows[0]["name"].startswith("テスト") and me_rows[0]["grade"] == 2
     assert body["recent"][0]["at"] >= body["recent"][-1]["at"]  # 新しい順
+
+
+def test_request_logs_are_saved_normalized_and_old_rows_deleted(client, db_session, make_user, monkeypatch) -> None:
+    from sqlalchemy import text
+
+    from src.core import perf, render_metrics
+    perf.reset()
+    monkeypatch.setattr(render_metrics, "fetch", lambda: None)
+    _rep, rep = make_user(role="representative")
+    member_id, member = make_user()
+    for _ in range(3):
+        client.get("/api/v1/users/me", headers=auth_header(member))
+    client.post("/api/v1/auth/line/login", json={})  # ログイン前の操作は誰か分からない
+    assert perf.flush(db_session) == 4
+
+    # 操作の種類は1行ずつにまとまり、記録はその ID と利用者の ID だけを持つ
+    ops = db_session.execute(text("SELECT method, path FROM api_operations ORDER BY path")).all()
+    assert [tuple(o) for o in ops] == [("POST", "/auth/line/login"), ("GET", "/users/me")]
+    logs = db_session.execute(text("SELECT user_id FROM api_request_logs")).scalars().all()
+    assert logs.count(member_id) == 3 and logs.count(None) == 1
+
+    # 90日を過ぎた行は消し、範囲外の古い行は画面に出さない
+    db_session.execute(text("INSERT INTO api_request_logs (id, user_id, operation_id, requested_at, status, total_ms, db_ms, db_count, cpu_ms) "
+                            "SELECT 'arl_old', :u, id, now() - interval '91 days', 200, 1, 0, 0, 0 FROM api_operations WHERE path = '/users/me'"), {"u": member_id})
+    db_session.execute(text("INSERT INTO api_request_logs (id, user_id, operation_id, requested_at, status, total_ms, db_ms, db_count, cpu_ms) "
+                            "SELECT 'arl_week', :u, id, now() - interval '10 days', 200, 1, 0, 0, 0 FROM api_operations WHERE path = '/users/me'"), {"u": member_id})
+    perf.reset()  # 次の flush で古い行の削除を行う
+    perf.flush(db_session)
+    ids = set(db_session.execute(text("SELECT id FROM api_request_logs")).scalars())
+    assert "arl_old" not in ids and "arl_week" in ids
+
+    week = client.get("/api/v1/usage-metrics/server", headers=auth_header(rep)).json()
+    month = client.get("/api/v1/usage-metrics/server?days=30", headers=auth_header(rep)).json()
+    count = lambda body: next(r["count"] for r in body["routes"] if r["route"] == "/users/me")  # noqa: E731
+    assert week["days"] == 7 and count(week) == 3 and count(month) == 4
+    assert month["since"] < week["since"]
+    assert client.get("/api/v1/usage-metrics/server?days=91", headers=auth_header(rep)).status_code == 400
 
 
 def test_server_load_still_answers_when_render_is_unreachable(client, make_user, monkeypatch) -> None:
@@ -168,3 +207,18 @@ def test_people_lists_members_lottery_runs_and_zero_win_voters(client, db_sessio
                                   "grade": 1, "votes_count": 1}]
     for secret in ("tok-p", "U0000", a, b):
         assert secret not in res.text
+
+
+def test_excluded_users_are_not_recorded(client, db_session, make_user, monkeypatch) -> None:
+    from sqlalchemy import text
+
+    from src.core import perf
+    from src.core.config import get_settings
+    perf.reset()
+    dev_id, dev = make_user()
+    member_id, member = make_user()
+    monkeypatch.setattr(get_settings(), "perf_exclude_user_ids", f" {dev_id} ,usr_other")
+    client.get("/api/v1/users/me", headers=auth_header(dev))
+    client.get("/api/v1/users/me", headers=auth_header(member))
+    assert perf.flush(db_session) == 1
+    assert db_session.execute(text("SELECT user_id FROM api_request_logs")).scalars().all() == [member_id]

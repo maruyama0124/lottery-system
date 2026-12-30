@@ -1,6 +1,7 @@
 "use client";
 
 // 利用状況 — 開発者が PC で使われ方と改善点を確かめる画面。管理画面からのリンクは置かない。人数・件数だけを表示する
+import { useState } from "react";
 import Link from "next/link";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Loading } from "@/components/ui/loading";
@@ -53,7 +54,8 @@ export default function DashboardPage() {
   const { data, error, isLoading: loading, mutate } = useApi<UsageMetrics>(
     user?.role === "representative" ? "/v1/usage-metrics" : null,
   );
-  const server = useApi<ServerLoad>(user?.role === "representative" ? "/v1/usage-metrics/server" : null);
+  const [days, setDays] = useState(7);
+  const server = useApi<ServerLoad>(user?.role === "representative" ? `/v1/usage-metrics/server?days=${days}` : null);
   const people = useApi<UsagePeople>(user?.role === "representative" ? "/v1/usage-metrics/people" : null);
   const reload = () => { mutate(); server.mutate(); people.mutate(); };
 
@@ -79,7 +81,7 @@ export default function DashboardPage() {
       ) : data ? <Dashboard data={data} people={people.data} /> : null}
       {data && people.data && <PeopleSections people={people.data} now={Date.parse(data.generated_at)} />}
       {people.error && <div className="mt-5"><ErrorMessage message="メンバーごとの数字を取得できませんでした" onRetry={() => people.mutate()} /></div>}
-      {server.data && <div className="mt-5"><ServerLoadSection data={server.data} /></div>}
+      {server.data && <div className="mt-5"><ServerLoadSection data={server.data} days={days} onDaysChange={setDays} /></div>}
       {server.error && <div className="mt-5"><ErrorMessage message="サーバーの負荷を取得できませんでした" onRetry={() => server.mutate()} /></div>}
     </div>
   );
