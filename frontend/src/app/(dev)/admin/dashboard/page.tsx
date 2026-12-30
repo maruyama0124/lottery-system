@@ -9,7 +9,8 @@ import { useRequireRepresentative } from "@/hooks/use-auth";
 import {
   GENDER_LABEL, latestStartedMonth, pct, usageSignals, voteRate, type SignalLevel,
 } from "@/lib/usage-signals";
-import type { ServerLoad, UsageMetrics } from "@/types/api";
+import type { ServerLoad, UsageMetrics, UsagePeople } from "@/types/api";
+import { GradeTable, LotteryLog, MemberTable, SignalNames } from "./people";
 import { ServerLoadSection } from "./server-load";
 
 // 男女の2系列は検証済みの分類色の1・2番目 (青・橙)
@@ -53,7 +54,8 @@ export default function DashboardPage() {
     user?.role === "representative" ? "/v1/usage-metrics" : null,
   );
   const server = useApi<ServerLoad>(user?.role === "representative" ? "/v1/usage-metrics/server" : null);
-  const reload = () => { mutate(); server.mutate(); };
+  const people = useApi<UsagePeople>(user?.role === "representative" ? "/v1/usage-metrics/people" : null);
+  const reload = () => { mutate(); server.mutate(); people.mutate(); };
 
   if (isLoading || !user || user.role !== "representative") return <Loading />;
 
@@ -74,14 +76,27 @@ export default function DashboardPage() {
       </header>
       {loading ? <Loading /> : error ? (
         <ErrorMessage message="データの取得に失敗しました" onRetry={() => mutate()} />
-      ) : data ? <Dashboard data={data} /> : null}
+      ) : data ? <Dashboard data={data} people={people.data} /> : null}
+      {data && people.data && <PeopleSections people={people.data} now={Date.parse(data.generated_at)} />}
+      {people.error && <div className="mt-5"><ErrorMessage message="メンバーごとの数字を取得できませんでした" onRetry={() => people.mutate()} /></div>}
       {server.data && <div className="mt-5"><ServerLoadSection data={server.data} /></div>}
       {server.error && <div className="mt-5"><ErrorMessage message="サーバーの負荷を取得できませんでした" onRetry={() => server.mutate()} /></div>}
     </div>
   );
 }
 
-function Dashboard({ data: d }: { data: UsageMetrics }) {
+function PeopleSections({ people, now }: { people: UsagePeople; now: number }) {
+  return (
+    <div className="mt-5 space-y-5">
+      <h2 className="pt-4 text-lg font-bold text-gray-900">メンバーの利用状況</h2>
+      <Card title="学年ごと"><GradeTable people={people} now={now} /></Card>
+      <Card title="メンバーごと"><MemberTable people={people} now={now} /></Card>
+      <Card title="抽選の記録"><LotteryLog people={people} /></Card>
+    </div>
+  );
+}
+
+function Dashboard({ data: d, people }: { data: UsageMetrics; people?: UsagePeople }) {
   const m = d.members;
   const latest = latestStartedMonth(d);
   const opened7 = d.recency.filter((r) => r.bucket === "d1" || r.bucket === "d7").reduce((a, r) => a + r.n, 0);
@@ -114,6 +129,7 @@ function Dashboard({ data: d }: { data: UsageMetrics }) {
                 <span>
                   {s.text}
                   {s.detail && <span className="block text-xs text-gray-500">{s.detail}</span>}
+                  {people && <SignalNames id={s.id} people={people} now={Date.parse(d.generated_at)} />}
                 </span>
               </li>
             ))}

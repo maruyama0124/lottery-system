@@ -1,7 +1,7 @@
 """API ごとの負荷をメモリ上で集計する (利用状況の画面で見る)
 
-1リクエストごとに、API の種類・状態コード・全体の時間・DB の時間と回数・CPU 時間を記録する。
-ID や IP などの利用者の情報は持たない。DB には保存しないため、再起動やデプロイで消える。
+1リクエストごとに、API の種類・状態コード・全体の時間・DB の時間と回数・CPU 時間と、誰の操作か (利用者の ID) を記録する。
+IP やトークンは持たない。DB には保存しないため、再起動やデプロイで消える。
 CPU 時間はプロセス全体の差分なので、同時に処理しているリクエストがあると少し混ざる。
 """
 import os
@@ -18,6 +18,8 @@ from sqlalchemy.engine import Engine
 
 # API ごとに直近いくつまでを残すか。中央値と上位5%の計算に使う
 KEEP_PER_ROUTE = 1000
+# 誰がいつ何をしたかの記録を、新しい順にいくつまで残すか
+KEEP_RECENT = 2000
 SKIP_PATHS = {"/api/v1/health"}
 
 
@@ -45,6 +47,7 @@ class _Route:
 
 _current: ContextVar[_Current | None] = ContextVar("perf_current", default=None)
 _routes: dict[str, _Route] = {}
+_recent: deque = deque(maxlen=KEEP_RECENT)
 _lock = Lock()
 STARTED_AT = datetime.now(timezone.utc)
 
@@ -68,7 +71,8 @@ def start() -> tuple[_Current, object, float, float]:
     return cur, _current.set(cur), time.perf_counter(), time.process_time()
 
 
-def finish(token: tuple[_Current, object, float, float], method: str, route: str, status: int) -> None:
+def finish(token: tuple[_Current, object, float, float], method: str, route: str, status: int,
+           user_id: str | None = None) -> None:
     cur, ctx_token, wall0, cpu0 = token
     _current.reset(ctx_token)
     sample = _Sample(status=status, total_ms=(time.perf_counter() - wall0) * 1000,
@@ -79,6 +83,9 @@ def finish(token: tuple[_Current, object, float, float], method: str, route: str
         r.count += 1
         r.errors += status >= 500
         r.samples.append(sample)
+        _recent.append({"at": datetime.now(timezone.utc), "user_id": user_id, "method": method, "route": route,
+                        "status": status, "total_ms": round(sample.total_ms, 1), "db_ms": round(sample.db_ms, 1),
+                        "db_count": sample.db_count, "cpu_ms": round(sample.cpu_ms, 1)})
 
 
 def _p95(values: list[float]) -> float:
@@ -105,6 +112,12 @@ def summary() -> list[dict]:
     return sorted(out, key=lambda r: -r["count"])
 
 
+def recent() -> list[dict]:
+    """新しい順"""
+    with _lock:
+        return list(reversed(_recent))
+
+
 def memory_mb() -> float | None:
     """今のメモリ使用量 (RSS)。Linux 以外では取れない"""
     try:
@@ -119,3 +132,4 @@ def reset() -> None:
     """テスト用"""
     with _lock:
         _routes.clear()
+        _recent.clear()

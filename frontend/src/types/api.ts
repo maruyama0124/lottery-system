@@ -330,10 +330,16 @@ export interface RouteLoad {
   db_count_median: number; cpu_ms_median: number;
 }
 
+export interface RecentRequest {
+  at: string; name: string | null; grade: number | null; gender: Gender | null;
+  method: string; route: string; status: number; total_ms: number; db_ms: number; db_count: number; cpu_ms: number;
+}
+
 export interface ServerLoad {
   since: string;
   memory_mb: number | null;
   routes: RouteLoad[];
+  recent: RecentRequest[];
   render: {
     days: number;
     cpu: { t: string; v: number }[];
@@ -343,4 +349,18 @@ export interface ServerLoad {
     requests: { t: string; by_status: Record<string, number> }[];
   } | null;
   render_error: string | null;
+}
+
+// 誰が・どの学年が使っているか (代表だけが見る)
+export interface PersonUsage {
+  name: string; grade: number; gender: Gender; is_manager: boolean; is_observer: boolean; is_approved: boolean;
+  role: string; created_at: string; last_opened_at: string | null; last_open_mode: string | null; has_push: boolean;
+  latest_month: string | null; latest_votes: number; latest_assigned: number;
+  recent_months_voted: number; recent_months: number;
+}
+
+export interface UsagePeople {
+  members: PersonUsage[];
+  executions: { year_month: string; gender: Gender; executed_at: string; executed_by: string; is_active: boolean; assigned: number }[];
+  zero_wins: { year_month: string; gender: Gender; name: string; grade: number; votes_count: number }[];
 }

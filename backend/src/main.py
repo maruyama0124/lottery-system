@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from src.api import auth, health, lottery, notifications, practice_months, results, usage, users, votes
 from src.core.errors import AppError
 from src.core import perf
+from src.core.security import decode_token
 import logging
 
 API_PREFIX = "/api/v1"
@@ -70,6 +71,17 @@ def create_app() -> FastAPI:
     return app
 
 
+def _user_id(scope) -> str | None:  # noqa: ANN001
+    """誰の操作かを記録するため、Authorization の JWT から利用者の ID を取る。無効なら None"""
+    for name, value in scope.get("headers", []):
+        if name == b"authorization" and value.startswith(b"Bearer "):
+            try:
+                return decode_token(value[7:].decode()).get("sub")
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
 class PerfMiddleware:
     """API ごとの負荷を記録する (src/core/perf.py)。ルートの種類はルーティングの後に scope に入る"""
 
@@ -95,7 +107,7 @@ class PerfMiddleware:
             # アプリの API に当たらないアクセス (Render の死活確認やボットなど) は数えない
             route = getattr(scope.get("route"), "path", None)
             if route:
-                perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code)
+                perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code, _user_id(scope))
 
 
 app = create_app()

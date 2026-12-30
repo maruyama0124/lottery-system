@@ -4,6 +4,8 @@ import type { UsageMetrics, UsageMonth } from "@/types/api";
 export type SignalLevel = "critical" | "serious" | "warning" | "info" | "good";
 
 export interface Signal {
+  /** 画面で名前の一覧を添えるための目印 */
+  id?: "pending" | "zero_wins" | "inactive" | "reruns";
   level: SignalLevel;
   text: string;
   detail?: string;
@@ -36,12 +38,13 @@ export function usageSignals(d: UsageMetrics, now = Date.now()): Signal[] {
 
   if (m.pending > 0) {
     const days = Math.floor(m.pending_oldest_days ?? 0);
-    out.push({ level: days >= 2 ? "serious" : "warning", text: `承認待ちが ${m.pending}人（最長 ${days}日）` });
+    out.push({ id: "pending", level: days >= 2 ? "serious" : "warning", text: `承認待ちが ${m.pending}人（最長 ${days}日）` });
   }
 
   const misses = sum(d.months.map((r) => r.zero_wins));
   if (misses > 0) {
     out.push({
+      id: "zero_wins",
       level: "critical",
       text: `投票したのに参加日が0回の人が延べ ${misses}人`,
       detail: d.months.filter((r) => r.zero_wins > 0)
@@ -63,7 +66,7 @@ export function usageSignals(d: UsageMetrics, now = Date.now()): Signal[] {
     out.push({ level: "warning", text: `${latest.year_month} ${GENDER_LABEL[latest.gender]}の投票率が ${rate}%` });
   }
 
-  if (d.inactive_voters > 0) out.push({ level: "info", text: `直近3か月に投票していない人が ${d.inactive_voters}人` });
+  if (d.inactive_voters > 0) out.push({ id: "inactive", level: "info", text: `直近3か月に投票していない人が ${d.inactive_voters}人` });
 
   const timing = Object.fromEntries(d.vote_timing.map((r) => [r.bucket, r.n]));
   const lastDay = (timing.last_day_before_reminder ?? 0) + (timing.last_day_after_reminder ?? 0);
@@ -73,6 +76,7 @@ export function usageSignals(d: UsageMetrics, now = Date.now()): Signal[] {
   const reruns = d.months.filter((r) => r.executions > 1);
   if (reruns.length) {
     out.push({
+      id: "reruns",
       level: "info",
       text: `抽選をやり直した月が ${reruns.length}件`,
       detail: reruns.map((r) => `${r.year_month} ${GENDER_LABEL[r.gender]} ${r.executions}回`).join("、"),

@@ -124,10 +124,68 @@ class RenderMetrics(BaseModel):
     requests: list[RequestPoint]
 
 
+class RecentRequest(BaseModel):
+    at: datetime
+    name: str | None  # ログイン前の操作や、退会して消えた人は None
+    grade: int | None
+    gender: str | None
+    method: str
+    route: str
+    status: int
+    total_ms: float
+    db_ms: float
+    db_count: int
+    cpu_ms: float
+
+
 class ServerLoad(BaseModel):
     """API ごとの負荷はこのプロセスが起動してからの集計。Render の数字はキー未設定なら null"""
     since: datetime
     memory_mb: float | None
     routes: list[RouteLoad]
+    recent: list[RecentRequest]
     render: RenderMetrics | None
     render_error: str | None
+
+
+class PersonUsage(BaseModel):
+    name: str
+    grade: int
+    gender: str
+    is_manager: bool
+    is_observer: bool
+    is_approved: bool
+    role: str
+    created_at: datetime
+    last_opened_at: datetime | None
+    last_open_mode: str | None
+    has_push: bool
+    latest_month: str | None
+    latest_votes: int
+    latest_assigned: int
+    recent_months_voted: int
+    recent_months: int
+
+
+class ExecutionUsage(BaseModel):
+    year_month: str
+    gender: str
+    executed_at: datetime
+    executed_by: str
+    is_active: bool
+    assigned: int
+
+
+class ZeroWin(BaseModel):
+    year_month: str
+    gender: str
+    name: str
+    grade: int
+    votes_count: int
+
+
+class UsagePeople(BaseModel):
+    """誰が・どの学年が使っているか。名前・学年・性別までで、LINE / Apple の識別子や端末のトークンは含めない"""
+    members: list[PersonUsage]
+    executions: list[ExecutionUsage]
+    zero_wins: list[ZeroWin]

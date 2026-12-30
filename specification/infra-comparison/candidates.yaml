@@ -1,0 +1,135 @@
+# 各案の料金と上限。null は「上限なし」または「不明」で、どちらかは note に書く
+# 単位: cpu_ms_per_request はミリ秒、cpu_hours_per_month は時間、memory_gb_hours_per_month は GB時間
+- id: A
+  name: Render (現状、シンガポール)
+  region: singapore
+  runtime: python
+  monthly_fixed_usd: 7
+  instance: { cpu_cores: 0.5, memory_mb: 512 }
+  limits:
+    cpu_ms_per_request: null          # 上限なし (常時起動のサーバー)
+    cpu_hours_per_month: null
+    requests_per_month: null
+    requests_per_day: null
+    memory_gb_hours_per_month: null
+    max_duration_sec: null
+    external_requests_per_run: null
+  on_limit_exceeded: 遅くなる (常時起動のため止まらない)
+  note: Render に日本のリージョンはない (Oregon, Ohio, Virginia, Frankfurt, Singapore)
+  sources:
+  - url: https://render.com/pricing
+    checked_at: 2026-12-30
+  - url: https://render.com/docs/regions
+    checked_at: 2026-12-30
+
+- id: B
+  name: Fly.io 東京 (FastAPI を Docker のまま常時起動)
+  region: nrt
+  runtime: python
+  monthly_fixed_usd: 4.83             # 512MB の $3.69 × 東京の係数 1.308
+  instance: { cpu_cores: null, memory_mb: 512 }   # shared-cpu-1x。共有 CPU の保証量は未確認
+  limits:
+    cpu_ms_per_request: null
+    cpu_hours_per_month: null
+    requests_per_month: null
+    requests_per_day: null
+    memory_gb_hours_per_month: null
+    max_duration_sec: null
+    external_requests_per_run: null
+  free_credit_usd_per_month: 5        # 要確認。公式ページに「カード登録後は毎月 $5 分の利用」とある。依頼書の「無料枠なし」と食い違う
+  on_limit_exceeded: 遅くなる
+  note: 東京の係数 1.308 は検索結果から。公式の地域別の表はスクリプトで描かれていて本文を取得できなかった (要確認)
+  sources:
+  - url: https://docs.fly.io/about/pricing
+    checked_at: 2026-12-30
+
+- id: C
+  name: Vercel 東京 + FastAPI (今のコードを関数として動かす)
+  region: hnd1
+  runtime: python
+  monthly_fixed_usd: 0
+  instance: { cpu_cores: null, memory_mb: 2048 }  # Hobby の関数は 2GB / 1 vCPU
+  limits:
+    cpu_ms_per_request: null
+    cpu_hours_per_month: 4
+    requests_per_month: 1000000
+    requests_per_day: null
+    memory_gb_hours_per_month: 360
+    max_duration_sec: 300
+    external_requests_per_run: null
+  on_limit_exceeded: 停止し得る (超えると30日待つ場合がある)
+  note: 画面の表示 (Next.js) と同じ Hobby の枠を分け合う。Hobby が非商用に限られる点は Hobby のページでは確認できず (fair use guidelines を要確認)。I/O の待ちは Active CPU に数えない
+  sources:
+  - url: https://vercel.com/docs/plans/hobby
+    checked_at: 2026-12-30
+  - url: https://vercel.com/docs/functions/limitations
+    checked_at: 2026-12-30
+  - url: https://vercel.com/docs/limits/fair-use-guidelines
+    checked_at: null                  # 未確認
+
+- id: D
+  name: Vercel 東京 + Hono (Next.js に API を組み込み TypeScript に書き直す)
+  region: hnd1
+  runtime: javascript
+  monthly_fixed_usd: 0
+  instance: { cpu_cores: null, memory_mb: 2048 }
+  limits:
+    cpu_ms_per_request: null          # null は上限なし
+    cpu_hours_per_month: 4
+    requests_per_month: 1000000
+    requests_per_day: null
+    memory_gb_hours_per_month: 360
+    max_duration_sec: 300
+    external_requests_per_run: null
+  on_limit_exceeded: 停止し得る
+  note: C と同じ枠
+  sources:
+  - url: https://vercel.com/docs/plans/hobby
+    checked_at: 2026-12-30
+  - url: https://vercel.com/docs/functions/limitations
+    checked_at: 2026-12-30
+
+- id: E-free
+  name: Cloudflare Workers 無料 + Hono (API だけを移す)
+  region: global
+  runtime: javascript
+  monthly_fixed_usd: 0
+  instance: { cpu_cores: null, memory_mb: 128 }
+  limits:
+    cpu_ms_per_request: 10
+    cpu_hours_per_month: null
+    requests_per_month: null
+    requests_per_day: 100000
+    memory_gb_hours_per_month: null
+    max_duration_sec: null            # 待ち時間の上限なし
+    external_requests_per_run: 50
+  on_limit_exceeded: Error 1027 を返す (日本時間の9時にリセット)
+  note: ネットワークや DB の待ちは CPU 時間に数えない
+  sources:
+  - url: https://developers.cloudflare.com/workers/platform/pricing/
+    checked_at: 2026-12-30
+  - url: https://developers.cloudflare.com/workers/platform/limits/
+    checked_at: 2026-12-30
+
+- id: E-paid
+  name: Cloudflare Workers 有料 + Hono
+  region: global
+  runtime: javascript
+  monthly_fixed_usd: 5
+  instance: { cpu_cores: null, memory_mb: 128 }
+  limits:
+    cpu_ms_per_request: 30000         # 既定 30秒、最大5分
+    cpu_hours_per_month: null
+    requests_per_month: null
+    requests_per_day: null
+    memory_gb_hours_per_month: null
+    max_duration_sec: null
+    external_requests_per_run: 10000
+  included: { requests_per_month: 10000000, cpu_ms_per_month: 30000000 }
+  overage_usd: { per_million_requests: 0.30, per_million_cpu_ms: 0.02 }
+  on_limit_exceeded: 超えた分を課金
+  sources:
+  - url: https://developers.cloudflare.com/workers/platform/pricing/
+    checked_at: 2026-12-30
+  - url: https://developers.cloudflare.com/workers/platform/limits/
+    checked_at: 2026-12-30

@@ -1,7 +1,8 @@
 "use client";
 
 // 利用状況の画面の「サーバーの負荷」。Render の CPU・メモリ・リクエスト数 (直近7日) と、API ごとの負荷 (バックエンドの起動から)
-import type { RouteLoad, ServerLoad } from "@/types/api";
+import { useMemo, useState } from "react";
+import type { RecentRequest, RouteLoad, ServerLoad } from "@/types/api";
 
 const BAR = "#257de0";
 const MB = 1024 * 1024;
@@ -99,7 +100,69 @@ export function ServerLoadSection({ data }: { data: ServerLoad }) {
       <Card title={`操作ごとの処理時間（${fmtTime(data.since)} から）`}>
         <RouteTable routes={data.routes} />
       </Card>
+
+      <Card title={`誰がいつ何をしたか（${fmtTime(data.since)} から・新しい順）`}>
+        <RecentTable rows={data.recent} />
+      </Card>
     </section>
+  );
+}
+
+const GENDER = { male: "男子", female: "女子" } as const;
+const who = (r: RecentRequest) => (r.name ? `${r.name}（${r.gender ? GENDER[r.gender] : ""}${r.grade}年）` : "ログイン前");
+const label = (r: { method: string; route: string }) => ROUTE_LABEL[`${r.method} ${r.route}`] ?? "その他";
+
+function RecentTable({ rows }: { rows: RecentRequest[] }) {
+  const [person, setPerson] = useState("all");
+  const [op, setOp] = useState("all");
+  const [slowOnly, setSlowOnly] = useState(false);
+  const people = useMemo(() => Array.from(new Set(rows.map(who))).sort((a, b) => a.localeCompare(b, "ja")), [rows]);
+  const ops = useMemo(() => Array.from(new Set(rows.map(label))).sort((a, b) => a.localeCompare(b, "ja")), [rows]);
+  const shown = rows.filter((r) => (person === "all" || who(r) === person) && (op === "all" || label(r) === op)
+    && (!slowOnly || r.total_ms >= 1000)).slice(0, 300);
+  if (!rows.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <select value={person} onChange={(e) => setPerson(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
+          <option value="all">全員</option>
+          {people.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+        <select value={op} onChange={(e) => setOp(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
+          <option value="all">すべての操作</option>
+          {ops.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+        <label className="inline-flex items-center gap-1.5 text-gray-700">
+          <input type="checkbox" checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)} />1秒以上だけ
+        </label>
+        <span className="ml-auto text-gray-500">{shown.length}件</span>
+      </div>
+      <div className="max-h-[480px] overflow-y-auto">
+        <table className="w-full text-sm tabular-nums">
+          <thead className="sticky top-0 bg-white">
+            <tr className="border-b border-gray-200 text-xs text-gray-500">
+              {["日時", "誰が", "画面・操作", "かかった時間", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "結果"].map((h, i) => (
+                <th key={h} className={`whitespace-nowrap px-3 py-2 font-semibold ${i < 3 ? "text-left" : "text-right"}`}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+                <td className="whitespace-nowrap px-3 py-1.5 text-gray-700">{new Date(r.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-gray-900">{who(r)}</td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-gray-900">{label(r)}</td>
+                <td className={`px-3 py-1.5 text-right ${r.total_ms >= 1000 ? "font-bold text-red-600" : "text-gray-700"}`}>{ms(r.total_ms)}</td>
+                <Num v={ms(r.db_ms)} />
+                <Num v={`${r.db_count}回`} />
+                <Num v={ms(r.cpu_ms)} />
+                <td className={`px-3 py-1.5 text-right ${r.status >= 500 ? "font-bold text-red-600" : "text-gray-700"}`}>{r.status >= 500 ? "エラー" : r.status >= 400 ? "失敗" : "成功"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

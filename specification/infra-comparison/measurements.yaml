@@ -1,0 +1,177 @@
+# 測った値。不明な値は null (0 にしない)。kind: measured (実測) / estimated (推定)
+# environment: production (本番) / preview (検証環境) / local (手元の Mac の Docker)
+# operation の一覧: api_request (平均的な1リクエスト), get_my_votes, get_full_results, save_votes,
+#   save_assignments, lottery_60, lottery_150, lottery_1000, db_select1, peak_minute, memory
+
+# ---- A 現状 (Render シンガポール → Supabase 東京) ----
+- candidate_id: A
+  operation: get_full_results
+  environment: production
+  measured_at: 2026-12-29
+  sample_count: 20
+  cold_start: false
+  total_ms: { median: 577.3, p95: 660.7, max: 794.5 }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: 7
+  kind: measured
+  note: 本番のアプリのログ ([timing] 行)。問い合わせ1回あたり約70ms
+
+- candidate_id: A
+  operation: save_assignments
+  environment: production
+  measured_at: 2026-12-29
+  sample_count: 2
+  cold_start: false
+  total_ms: { median: null, p95: null, max: 405.3 }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: null
+  kind: measured
+  note: 本番のログ。2件 (373.6ms, 405.3ms) のみ
+
+- candidate_id: A
+  operation: db_select1
+  environment: production
+  measured_at: 2026-12-29
+  sample_count: 140
+  cold_start: false
+  total_ms: { median: 71.5, p95: null, max: 79.8 }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: 71.5, p95: null }
+  db_query_count: 1
+  kind: measured
+  note: select 1 ではなく、全結果の取得の中の1回の問い合わせ (練習日の一覧) の時間。往復時間の目安
+
+- candidate_id: A
+  operation: api_request
+  environment: production
+  measured_at: 2026-12-29
+  sample_count: 1260
+  cold_start: false
+  total_ms: { median: null, p95: null, max: null }
+  cpu_ms: { median: 4.2, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: null
+  kind: estimated
+  note: 混雑した4時間の1分ごとの CPU (Render) とアクセスログの件数から、待機時の CPU を引いて1件あたりに割った値
+
+- candidate_id: A
+  operation: peak_minute
+  environment: production
+  measured_at: 2026-12-29
+  sample_count: 248
+  cold_start: false
+  total_ms: { median: null, p95: null, max: null }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: null
+  cpu_cores_max: 0.0106
+  kind: measured
+  note: Render の1分ごとの CPU の最大 (割り当て 0.5 コアの約2%)
+
+- candidate_id: A
+  operation: memory
+  environment: production
+  measured_at: 2026-12-30
+  sample_count: 720
+  cold_start: false
+  total_ms: { median: null, p95: null, max: null }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: null
+  memory_mb_max: 122
+  kind: measured
+  note: Render の30日分の1時間ごとのメモリの最大
+
+# ---- 手元 (DB との往復がほぼ0の環境。CPU 時間の比較用) ----
+- candidate_id: A
+  operation: get_full_results
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: 20
+  cold_start: false
+  total_ms: { median: 6.6, p95: null, max: null }
+  cpu_ms: { median: 5.9, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: 7
+  kind: measured
+  note: 手元の開発 DB (122人) に TestClient で GET。CPU にはテスト用のクライアント側の処理も少し含む
+
+- candidate_id: A
+  operation: get_my_votes
+  environment: local
+  measured_at: null
+  sample_count: null
+  cold_start: false
+  total_ms: { median: null, p95: null, max: null }
+  cpu_ms: { median: null, p95: null }
+  db_ms: { median: null, p95: null }
+  db_query_count: null
+  kind: measured
+  note: 未測定
+
+- candidate_id: A
+  operation: lottery_60
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: null
+  cold_start: false
+  total_ms: { median: 1.2, p95: null, max: null }
+  cpu_ms: { median: 1.2, p95: null }
+  db_ms: { median: 0, p95: null }
+  db_query_count: 0
+  kind: measured
+  note: 抽選の計算だけ (Python)。依頼書の値
+
+- candidate_id: A
+  operation: lottery_150
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: 7
+  cold_start: false
+  total_ms: { median: 4.2, p95: null, max: 4.5 }
+  cpu_ms: { median: 4.2, p95: null }
+  db_ms: { median: 0, p95: null }
+  db_query_count: 0
+  kind: measured
+  note: 抽選の計算だけ (Python)。150人・練習日4日・投票175件
+
+- candidate_id: A
+  operation: lottery_1000
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: null
+  cold_start: false
+  total_ms: { median: 1030, p95: null, max: null }
+  cpu_ms: { median: 1030, p95: null }
+  db_ms: { median: 0, p95: null }
+  db_query_count: 0
+  kind: measured
+  note: 抽選の計算だけ (Python)。依頼書の値
+
+- candidate_id: D
+  operation: lottery_60
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: null
+  cold_start: false
+  total_ms: { median: 0.4, p95: null, max: null }
+  cpu_ms: { median: 0.4, p95: null }
+  db_ms: { median: 0, p95: null }
+  db_query_count: 0
+  kind: measured
+  note: 抽選の計算だけ (JavaScript)。依頼書の値。E も同じ実装を使う
+
+- candidate_id: D
+  operation: lottery_1000
+  environment: local
+  measured_at: 2026-12-30
+  sample_count: null
+  cold_start: false
+  total_ms: { median: 343, p95: null, max: null }
+  cpu_ms: { median: 343, p95: null }
+  db_ms: { median: 0, p95: null }
+  db_query_count: 0
+  kind: measured
+  note: 抽選の計算だけ (JavaScript)。依頼書の値。E も同じ実装を使う

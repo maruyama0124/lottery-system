@@ -110,6 +110,9 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     assert routes["GET /practice-months/{pm_id}"]["count"] == 1
     assert body["render"] is None and body["render_error"] is None
     assert member_id not in str(body) and "pmn_missing" not in str(body)
+    me_rows = [r for r in body["recent"] if r["route"] == "/users/me"]
+    assert me_rows and me_rows[0]["name"].startswith("テスト") and me_rows[0]["grade"] == 2
+    assert body["recent"][0]["at"] >= body["recent"][-1]["at"]  # 新しい順
 
 
 def test_server_load_still_answers_when_render_is_unreachable(client, make_user, monkeypatch) -> None:
@@ -131,3 +134,37 @@ def test_render_series_merge_instances_by_time() -> None:
             {"values": [{"timestamp": "2026-12-01T01:00:00Z", "value": 0.3}]}]
     assert _series(rows) == [{"t": "2026-12-01T00:00:00Z", "v": 0.1}, {"t": "2026-12-01T01:00:00Z", "v": 0.3}]
     assert _latest(rows) == 0.3
+
+
+def test_people_lists_members_lottery_runs_and_zero_win_voters(client, db_session, make_user) -> None:
+    from src.db.models import LotteryExecution
+    rep_id, rep = make_user(role="representative")
+    a, _ = make_user()
+    b, member = make_user(grade=1)
+    pm, (p1, p2) = _month(db_session)
+    db_session.add_all([
+        Vote(id="vot_p1", user_id=a, practice_id=p1.id), Vote(id="vot_p2", user_id=b, practice_id=p2.id),
+        PushSubscription(id="psb_p1", user_id=a, channel="apns", token="tok-p", platform="ios"),
+        LotteryExecution(id="lex_p1", practice_month_id=pm.id, executed_by=rep_id, random_seed=1,
+                         settings_snapshot={}, is_active=True),
+        MonthlyMemberResult(id="mmr_p2", practice_month_id=pm.id, user_id=b, votes_count=1, wins_count=0, losses_count=1),
+    ])
+    db_session.flush()
+    db_session.add(Assignment(id="asg_p1", practice_id=p1.id, user_id=a, assigned_via="guaranteed",
+                              publish_state="published", lottery_execution_id="lex_p1"))
+    db_session.flush()
+
+    URL_P = "/api/v1/usage-metrics/people"
+    assert client.get(URL_P, headers=auth_header(member)).status_code == 403
+    res = client.get(URL_P, headers=auth_header(rep))
+    assert res.status_code == 200
+    body = res.json()
+    people = {p["name"]: p for p in body["members"]}
+    pa = people[db_session.get(User, a).name]
+    assert (pa["has_push"], pa["latest_votes"], pa["latest_assigned"], pa["recent_months_voted"]) == (True, 1, 1, 1)
+    assert body["executions"][0]["executed_by"] == db_session.get(User, rep_id).name
+    assert body["executions"][0]["assigned"] == 1
+    assert body["zero_wins"] == [{"year_month": "2099-01", "gender": "male", "name": db_session.get(User, b).name,
+                                  "grade": 1, "votes_count": 1}]
+    for secret in ("tok-p", "U0000", a, b):
+        assert secret not in res.text

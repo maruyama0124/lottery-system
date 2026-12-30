@@ -143,3 +143,64 @@ class UsageRepository:
 
     def metrics(self) -> dict[str, Any]:
         return self.db.execute(USAGE_METRICS_SQL).scalar_one()
+
+    def people(self) -> dict[str, Any]:
+        return self.db.execute(USAGE_PEOPLE_SQL).scalar_one()
+
+    def names(self, user_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """操作の記録に名前と学年を付けるため"""
+        if not user_ids:
+            return {}
+        rows = self.db.execute(text("SELECT id, name, grade, gender FROM users WHERE id = ANY(:ids)"), {"ids": user_ids})
+        return {r.id: {"name": r.name, "grade": r.grade, "gender": r.gender} for r in rows}
+
+
+# 誰が・どの学年が使っているか (代表だけが見る)。名前・学年・性別までで、LINE / Apple の識別子や端末のトークンは返さない
+USAGE_PEOPLE_SQL = text("""
+WITH latest AS (
+  -- 性別ごとに、受付が始まっている直近の月
+  SELECT DISTINCT ON (gender) id, gender, year_month FROM practice_months
+  WHERE is_deleted IS FALSE AND vote_starts_at <= now() ORDER BY gender, year_month DESC
+),
+recent_months AS (
+  SELECT id, gender FROM (
+    SELECT pm.id, pm.gender, row_number() OVER (PARTITION BY pm.gender ORDER BY pm.year_month DESC) AS rn
+    FROM practice_months pm WHERE pm.is_deleted IS FALSE AND pm.vote_ends_at < now()
+  ) t WHERE rn <= 3
+)
+SELECT json_build_object(
+  'members', (SELECT coalesce(json_agg(t ORDER BY t.gender, t.grade, t.name), '[]') FROM (
+    SELECT u.name, u.grade, u.gender, u.is_manager, u.is_observer, u.is_approved, u.role, u.created_at,
+           u.last_opened_at, u.last_open_mode,
+           EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id AND s.is_deleted IS FALSE) AS has_push,
+           l.year_month AS latest_month,
+           (SELECT count(*) FROM votes v JOIN practices p ON p.id = v.practice_id
+              WHERE v.user_id = u.id AND p.practice_month_id = l.id AND v.is_deleted IS FALSE AND p.is_deleted IS FALSE) AS latest_votes,
+           (SELECT count(*) FROM assignments a JOIN practices p ON p.id = a.practice_id
+              WHERE a.user_id = u.id AND p.practice_month_id = l.id AND a.is_deleted IS FALSE AND p.is_deleted IS FALSE) AS latest_assigned,
+           (SELECT count(DISTINCT p.practice_month_id) FROM votes v JOIN practices p ON p.id = v.practice_id
+              JOIN recent_months r ON r.id = p.practice_month_id
+              WHERE v.user_id = u.id AND v.is_deleted IS FALSE) AS recent_months_voted,
+           (SELECT count(*) FROM recent_months r WHERE r.gender = u.gender) AS recent_months
+    FROM users u LEFT JOIN latest l ON l.gender = u.gender
+    WHERE u.is_deleted IS FALSE
+  ) t),
+  'executions', (SELECT coalesce(json_agg(t ORDER BY t.executed_at DESC), '[]') FROM (
+    SELECT pm.year_month, pm.gender, x.created_at AS executed_at, eu.name AS executed_by, x.is_active,
+           (SELECT count(*) FROM assignments a WHERE a.lottery_execution_id = x.id AND a.is_deleted IS FALSE) AS assigned
+    FROM lottery_executions x
+    JOIN practice_months pm ON pm.id = x.practice_month_id
+    JOIN users eu ON eu.id = x.executed_by
+    WHERE x.is_deleted IS FALSE AND pm.is_deleted IS FALSE
+    ORDER BY x.created_at DESC LIMIT 100
+  ) t),
+  -- 投票したのに参加日が0回だった人 (月の結果の記録から)
+  'zero_wins', (SELECT coalesce(json_agg(t ORDER BY t.year_month DESC, t.gender, t.grade, t.name), '[]') FROM (
+    SELECT pm.year_month, pm.gender, u.name, u.grade, r.votes_count
+    FROM monthly_member_results r
+    JOIN practice_months pm ON pm.id = r.practice_month_id
+    JOIN users u ON u.id = r.user_id
+    WHERE r.is_deleted IS FALSE AND pm.is_deleted IS FALSE AND r.votes_count > 0 AND r.wins_count = 0
+  ) t)
+)
+""")

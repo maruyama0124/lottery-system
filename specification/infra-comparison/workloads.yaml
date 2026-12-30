@@ -1,0 +1,5 @@
+# 比べる規模。requests_per_month は今の1人あたり月約100件から換算した値
+# lottery_members は抽選1回 (男女別) あたりの人数。m1000 は多めに見積もるため1,000人の値を使う
+- { id: current, members: 120, lottery_members: 60, requests_per_month: 12300, peak_requests_per_day: 1900, peak_requests_per_hour: 706 }
+- { id: m300, members: 300, lottery_members: 150, requests_per_month: 31000, peak_requests_per_day: null, peak_requests_per_hour: 1800 }
+- { id: m1000, members: 1000, lottery_members: 1000, requests_per_month: 100000, peak_requests_per_day: null, peak_requests_per_hour: 5900 }
