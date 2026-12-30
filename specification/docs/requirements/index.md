@@ -2,8 +2,8 @@
 hide:
 - navigation
 doc_type: requirements
-version: 4.45.0
-last_updated: '2026-12-29'
+version: 4.46.0
+last_updated: '2026-12-30'
 depends_on:
 - business-plan/index.md
 derived_by:
@@ -11,9 +11,9 @@ derived_by:
 - database-design/index.md
 - ui-design/index.md
 - infrastructure-design/index.md
-sync_hash: 41236314eb58
+sync_hash: 45e13b1b7c15
 dependency_hashes:
-  business-plan/index.md: 95db25dcaa0b
+  business-plan/index.md: b13b7aa40364
 ---
 
 # 要件定義書 — サークル練習参加抽選システム
@@ -55,7 +55,7 @@ graph TB
 
 ### 技術スタック / アーキテクチャ方針
 
-フロントエンドとバックエンドを分離した2サービス構成とする。選定理由: 責務の境界が物理的に分かれることによる開発者の理解のしやすさ、および本プロジェクトの開発ワークフロー（レイヤードAPI開発・マイグレーション・テストの各スキル）との適合を優先する。トレードオフとして2サービスのデプロイ管理を受け入れる。バックエンドのコールドスタートは Render の有料プラン利用により解消した。
+フロントエンドとバックエンドを分離した2サービス構成とする。選定理由: 責務の境界が物理的に分かれることによる開発者の理解のしやすさ、および本プロジェクトの開発ワークフロー（レイヤードAPI開発・マイグレーション・テストの各スキル）との適合を優先する。トレードオフとして2サービスのデプロイ管理を受け入れる。バックエンドのコールドスタートは常時起動の構成で避ける（Render の有料プランから Fly.io 東京の常時起動に変更: D-093）。
 
 | レイヤー | 技術 | 補足 |
 |----------|------|------|
@@ -66,7 +66,7 @@ graph TB
 | 抽選エンジン | 純粋な Python モジュール | API・DB から独立させ、単体でテスト可能にする（シード指定で決定的に動作） |
 | データベース | PostgreSQL + SQLAlchemy (ORM) + Alembic (マイグレーション) | JSON型は jsonb を使用 |
 | 認証 | LINE ログイン（LIFF。iOS アプリ内は LINE SDK）/ Apple でサインイン | LIFF の ID トークンをサーバー側で LINE に検証させ、LINE ユーザーIDで本人を特定する。検証後は JWT Bearer Token を発行する (D-021)。Apple は ID トークンの署名を Apple の公開鍵で検証する (D-078)。iOS アプリ内の LINE ログインは LINE SDK で LINE アプリを開く (D-079)。新規登録は管理者の承認後に練習日程の閲覧と投票ができる (D-077 / D-089) |
-| インフラ | Vercel（フロントエンド）/ Render（バックエンド・有料プラン）/ Supabase（PostgreSQL） | 詳細はインフラ設計書を参照 |
+| インフラ | Vercel（フロントエンド）/ Fly.io 東京（バックエンド・常時起動）/ Supabase（PostgreSQL・東京） | Render から移行した (D-093)。詳細はインフラ設計書を参照 |
 
 ## 3. 機能要件 (USDM)
 
@@ -1095,7 +1095,7 @@ Phase 2 : 残枠配分（投票数・落選救済で重み付け）… 既存
 - **DB**: `users.apple_user_id`（NULL 許容、UNIQUE）を追加する。LINE の `line_user_id` と同じく、API レスポンスにも画面にも出さない。承認 (D-077) と退会後の再登録 (D-076) の扱いは LINE と同じにする
 - **アカウントの連携はしない**: LINE と Apple の両方で登録すると別のメンバーになる。選択画面に「毎回同じ方法でログインしてください」と表示する。二重登録は承認 (D-077) の段階で管理者が気づける
 - **画面遷移**: Apple からの戻りはサイトの外から送られてくるため、サーバーのリダイレクトで移るとログイン Cookie（SameSite=Strict）が送られず、ログイン画面に戻されてしまう。そのため戻り先は、画面側で移動する短い HTML を返す
-- **設定**: フロントエンド（Vercel）に `APPLE_CLIENT_ID`（Services ID）と `APPLE_REDIRECT_URI`、バックエンド（Render）に `APPLE_CLIENT_IDS` を設定する。どれも秘密情報ではない。未設定の間は、Apple のボタンを押すと「利用できません」と表示する
+- **設定**: フロントエンド（Vercel）に `APPLE_CLIENT_ID`（Services ID）と `APPLE_REDIRECT_URI`、バックエンド（Render。D-093 により Fly.io の fly secrets に変更）に `APPLE_CLIENT_IDS` を設定する。どれも秘密情報ではない。未設定の間は、Apple のボタンを押すと「利用できません」と表示する
 - **背景**: ユーザーから、会員登録の際に LINE と Apple のどちらで登録するかを選べるようにし、その画面も用意してほしいと依頼された。iOS アプリの申請 (D-075) で審査基準 4.8 が未確認だったこともあり、あわせて解消する。Apple の JS SDK のポップアップ方式は、iOS アプリ内の WebView でポップアップが開けないため採らず、リダイレクト（form_post）方式にした
 
 ### D-079: iOS アプリ内の LINE ログインを LINE SDK で LINE アプリ経由にする
@@ -1154,7 +1154,7 @@ Phase 2 : 残枠配分（投票数・落選救済で重み付け）… 既存
 - **決定 (画面)**: アカウント画面に「通知」を置き、端末ごとに「通知を受け取る」「通知を止める」を切り替える。許可を求めるのはボタンを押したときだけにする。ログアウトするとその端末への通知を止める（端末を別の人が使う場合に備える）
 - **背景**: ユーザーから、投票受付開始・締切・結果公開・結果更新（変わった人だけ）を通知したい、どれくらいの人が受け取っているか（ホーム画面への追加を含む）を知りたい、いつ・どの月・どの種類を・誰に送ったかを記録したいと依頼された。当初はホーム画面に追加した Web アプリへの Web Push を検討したが、iOS アプリを作る方針に変えた（D-075）。それを踏まえて送り方を見直し、ユーザーが次のように決めた。締切の通知は前日ではなく当日の 15 時、受付開始は朝 8 時、Android にはブラウザの Web Push でも送る、閲覧専用と承認待ちには送らない、利用状況は登録数と開いた方法で把握しタップは記録しない、定期実行は無料の GitHub Actions を使う、最初の審査に出す版に通知を入れる
 - **却下した案**: LINE 公式アカウントからのメッセージは、無料枠の通数（月200通）を部員数と回数ですぐに超えるため採らなかった。Firebase Cloud Messaging でまとめて送る案は、Google のサービスへの依存と設定が増えるため採らず、APNs と Web Push に直接送る。Render の Cron Job は有料のため採らなかった
-- **設定**: バックエンド (Render) に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（.p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET`。GitHub の Actions の Secrets に `NOTIFICATIONS_API_URL` と `CRON_SECRET`。iOS アプリは Push Notifications の capability（`App.entitlements` の aps-environment）を持つ。鍵はリポジトリに置かず、未設定の送り先には送らない
+- **設定**: バックエンド (Render。D-093 により Fly.io の fly secrets に変更) に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（.p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET`。GitHub の Actions の Secrets に `NOTIFICATIONS_API_URL` と `CRON_SECRET`。iOS アプリは Push Notifications の capability（`App.entitlements` の aps-environment）を持つ。鍵はリポジトリに置かず、未設定の送り先には送らない
 - **トレードオフ**: GitHub Actions の定期実行は数分から数十分遅れることがあり、送信が 8:00・15:00 ちょうどにはならない。公開リポジトリで60日間更新がないと定期実行が止まるため、そのときは Actions の画面から有効にし直す。Render の無料枠では、止まっているバックエンドの起動に1分ほどかかる。届いたかどうかは配信サーバーが受け付けたことまでしか分からない
 
 ### D-087: ホームに通知の案内を表示し、その場で通知を有効にできるようにする
@@ -1188,6 +1188,13 @@ Phase 2 : 残枠配分（投票数・落選救済で重み付け）… 既存
 
 - **決定**: 管理ホームの進行状況（日程登録 → 投票受付 → 抽選 → 微調整 → 公開）と「抽選へ進む」のボタンは、月の状態ではなく投票の締切日時で判定する。練習日があり締切を過ぎていれば、抽選済み・公開済みでない限り「抽選」の段階とし、「抽選へ進む」を出す
 - **背景**: バックエンドは月の状態を draft から drawn・published にしか変えず、投票の受付と締切は受付期間の日時で決めている（抽選APIも締切前を日時で拒否する）。管理ホームだけが状態が voting・closed に変わる前提で作られていたため、締切後も「投票受付」のままで「抽選へ進む」が出なかった。D-091 の修正中に見つけ、ユーザーから直すよう指示があった。状態を voting・closed に更新する処理を足す案は、締切の時刻に状態を書き換える仕組みが別に要るため採らなかった
+
+### D-093: バックエンドを Render（シンガポール）から Fly.io（東京）に移す
+
+- **決定**: バックエンド（FastAPI）を Render の Web Service（シンガポール、月 $7）から、Fly.io の Machine（東京 nrt、shared-cpu-1x・512MB・1台・常時起動）に移す。Dockerfile とコードはそのまま使い、設定は `backend/fly.toml` に置く。Vercel の関数の地域も東京（hnd1）にする。Render は切り戻しに備えてしばらく残し、その後停止する
+- **背景**: 管理画面の利用状況で処理時間を測ったところ、遅さの原因は CPU ではなく、バックエンド（シンガポール）と DB（Supabase 東京）の距離だった。問い合わせ1回に約70ms かかり、代表の全結果の取得は中央値 577ms だった。CPU は割り当ての1%未満しか使っていなかった。Render には日本のリージョンがない。ユーザーの依頼で、Render、Fly.io 東京、Vercel 東京 + FastAPI、Vercel 東京 + Hono、Cloudflare Workers + Hono の5案を、料金・上限・規模（今・300人・1000人）で比べた（インフラ設計書 8章、`specification/infra-comparison/`）。Fly.io 東京は今のコードがそのまま動き、どの規模でも CPU の保証量に余裕があり、移行と切り戻しがいちばん小さかった。ユーザーがこれを見て Fly.io に決めた
+- **却下した案**: Vercel 東京 + FastAPI は、Python の関数の起動の遅さと DB 接続の扱いが未確認のため採らなかった。Hono に書き直す案（Vercel・Cloudflare）は無料で動く見込みだが、バックエンド全体と約240件のテストを TypeScript に書き直す必要があるため採らなかった。Cloudflare の無料枠では、1000人規模の抽選が1回の CPU の上限（10ms）を超える
+- **トレードオフ**: Fly.io の共有 CPU の保証は1コアの 6.25% で、貯めた分を使い切ると遅くなる。今の負荷では保証量の数%しか使わない。デプロイは push では自動で行われず、`fly deploy` を手で実行する。東京の料金は公式の表で未確認（約 $4.83 の見込み）で、カードを登録すると毎月 $5 分の利用枠に収まる見込み
 
 ## 6. 用語集
 

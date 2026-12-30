@@ -1,5 +1,5 @@
 // サークル練習参加抽選システム — DBML スキーマ
-// version: 1.15.0 (database-design/index.md と同期)
+// version: 1.15.1 (database-design/index.md と同期)
 // default は SQLAlchemy モデル側の既定値を含む。DB の列にも DEFAULT があるのは
 // created_at / updated_at (now())、users.is_observer、users.is_approved、practices.is_assignment_locked、
 // assignments.publish_state だけである (index.md §1)

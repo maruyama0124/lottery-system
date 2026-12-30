@@ -5,7 +5,7 @@
 
 - 利用者: サークルのメンバー約 120 名（LINE ログインまたは Apple でサインイン。新規登録は管理者の承認後に投票可能）と、代表（2年生。男女どちらも管理できる）
 - 提供形態: Web（LINE アプリ内・ブラウザ）と、同じ画面を包んだ iOS アプリ（Capacitor。`mobile/`）
-- 公開先: フロント Vercel ／ API Render ／ DB Supabase (PostgreSQL)
+- 公開先: フロント Vercel ／ API Fly.io (東京) ／ DB Supabase (PostgreSQL・東京)
 - 設計書: https://maruyama0124.github.io/lottery-system/docs/
 - 利用者向け説明書: https://maruyama0124.github.io/lottery-system/
 
@@ -18,7 +18,7 @@
 frontend  Next.js 16 (App Router)  ── Vercel
    │  /api/* を BFF が中継 (Cookie → Authorization ヘッダ)
    ▼
-backend   FastAPI + SQLAlchemy 2.0 + Alembic ── Render
+backend   FastAPI + SQLAlchemy 2.0 + Alembic ── Fly.io
    │
    ▼
 PostgreSQL 17 ── Supabase
@@ -36,7 +36,7 @@ PostgreSQL 17 ── Supabase
 | `backend/src/repositories/` | SQL（SQLAlchemy の select / insert） |
 | `backend/src/domain/lottery.py` | 抽選エンジン。DB にも API にも依存しない純粋な関数 |
 | `backend/src/db/` | モデル定義・セッション・初期データ |
-| `backend/migrations/` | Alembic マイグレーション（Render の起動時に自動適用） |
+| `backend/migrations/` | Alembic マイグレーション（本番の起動時に自動適用） |
 | `backend/tests/` | pytest。API 結合テストとエンジンの単体テスト |
 | `backend/scripts/sim/` | 抽選エンジンの大量シミュレーション・ファジング |
 | `backend/scripts/admin/` | 管理者が DB で実行する SQL（新規登録者の承認 `approve_users.sql`） |
@@ -247,11 +247,11 @@ npm run open      # Xcode で開き、Team を選んで実機で実行（シミ�
 
 ## デプロイ
 
-- `main` への push で Vercel（frontend）と Render（backend）がそれぞれ自動デプロイされる。Render は起動時に `alembic upgrade head` を実行するので、マイグレーションの追加は push だけで本番に反映される
+- `main` への push で Vercel（frontend）が自動デプロイされる。バックエンドは `backend/` で `fly deploy --ha=false` を実行してデプロイする（push では動かない）。起動時に `alembic upgrade head` を実行するので、マイグレーションはデプロイで本番に反映される (D-093)
 - `manual.html` と `specification/docs/` の変更は GitHub Actions（`.github/workflows/pages.yml`）で GitHub Pages に公開される
 - 環境変数は `backend/.env.example` と `frontend/.env.example` を参照。本番の値はそれぞれのホスティング側に設定してあり、リポジトリには含めない
-- Apple でサインインを有効にするには、Vercel に `APPLE_CLIENT_ID`（Services ID）と `APPLE_REDIRECT_URI`（`https://<本番ドメイン>/api/auth/apple/callback`）、Render に `APPLE_CLIENT_IDS` を設定する。未設定の間はボタンを押すと「利用できません」と表示する（D-078）
-- 通知（D-086）を送るには、Render に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（APNs の .p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET` を設定する。GitHub の Actions の Secrets には `NOTIFICATIONS_API_URL`（Render の URL）と `CRON_SECRET`（同じ値）を登録する。`.github/workflows/notifications.yml` が1時間ごとに受付開始・締切当日の通知を送る。未設定の送り先には送らない
+- Apple でサインインを有効にするには、Vercel に `APPLE_CLIENT_ID`（Services ID）と `APPLE_REDIRECT_URI`（`https://<本番ドメイン>/api/auth/apple/callback`）、バックエンド（`fly secrets set`）に `APPLE_CLIENT_IDS` を設定する。未設定の間はボタンを押すと「利用できません」と表示する（D-078）
+- 通知（D-086）を送るには、バックエンド（`fly secrets set`）に `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_PRIVATE_KEY`（APNs の .p8 の中身）、`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`、`CRON_SECRET` を設定する。GitHub の Actions の Secrets には `NOTIFICATIONS_API_URL`（バックエンドの URL）と `CRON_SECRET`（同じ値）を登録する。`.github/workflows/notifications.yml` が1時間ごとに受付開始・締切当日の通知を送る。未設定の送り先には送らない
 
 ## レビューするときの読む順番
 

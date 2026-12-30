@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.15.0
+version: 1.15.1
 last_updated: '2026-12-30'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: 137d4688166f
+sync_hash: bf7f9627d150
 dependency_hashes:
-  requirements/index.md: 41236314eb58
+  requirements/index.md: 45e13b1b7c15
 ---
 
 # DB設計書 — サークル練習参加抽選システム
@@ -423,7 +423,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 
 - Alembic を使用する。モデルの正本は `backend/src/db/models.py` の SQLAlchemy モデルで、本書と DBML はそれに合わせる。backend 系 skills（Drizzle 前提）は使わない (D-010)
 - マイグレーションファイルは `backend/migrations/versions/` に置き、自動生成した場合も必ず内容をレビューする
-- 適用: ローカルは `docker compose -f backend/docker-compose.yaml exec api alembic upgrade head`。本番 (Render) は起動時に Dockerfile の CMD が `alembic upgrade head` を実行する
+- 適用: ローカルは `docker compose -f backend/docker-compose.yaml exec api alembic upgrade head`。本番 (Fly.io) は起動時に Dockerfile の CMD が `alembic upgrade head` を実行する
 - 初期データは `python -m src.db.seed` で投入する。常に作るのは `lottery_settings` の男女2行だけで、開発用の代表アカウント（`dev_rep_male` / `dev_rep_female`）は `--with-dev-reps` を付けたときだけ作る。本番では代表アカウントを作らない (D-040)
 - 破壊的変更（カラム削除・型変更）は expand → migrate → contract の3段階で行う
 

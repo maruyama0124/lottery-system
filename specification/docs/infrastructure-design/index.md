@@ -2,28 +2,28 @@
 hide:
 - navigation
 doc_type: infrastructure-design
-version: 0.1.1
+version: 0.2.0
 last_updated: '2026-12-30'
 depends_on:
 - requirements/index.md
 derived_by: []
-sync_hash: 2eeab281ae1e
+sync_hash: 86da51e36db4
 dependency_hashes:
-  requirements/index.md: 41236314eb58
+  requirements/index.md: 45e13b1b7c15
 ---
 
 # インフラ設計書
 
 !!! note "このページの範囲"
-    今の構成と、バックエンドの移行先の比較（2026年12月）を記載する。比較の元データは `specification/infra-comparison/` の YAML で、表は `compute.py` で計算し直せる。移行するかどうかと移行先は、依頼者が決める。
+    今の構成と、バックエンドの移行先の比較（2026年12月）を記載する。比較の結果、バックエンドを Render（シンガポール）から Fly.io（東京）に移した (D-093)。比較の元データは `specification/infra-comparison/` の YAML で、表は `compute.py` で計算し直せる。
 
 ## 1. システム構成図
 
 ```mermaid
 flowchart LR
-  U["利用者（日本）"] --> V["Next.js（Vercel・関数はシンガポール）"]
-  V -->|"/api/ の中継"| R["FastAPI（Render・シンガポール）"]
-  R -->|"問い合わせ1回 約70ms"| S["PostgreSQL（Supabase・東京）"]
+  U["利用者（日本）"] --> V["Next.js（Vercel・関数は東京）"]
+  V -->|"/api/ の中継"| R["FastAPI（Fly.io・東京）"]
+  R -->|"東京どうし"| S["PostgreSQL（Supabase・東京）"]
   G["GitHub Actions（毎時）"] -->|"通知の定期実行"| R
   R --> P["APNs / Web Push"]
 ```
@@ -31,24 +31,32 @@ flowchart LR
 ## 2. クラウドアーキテクチャ
 
 - フロントエンド: Vercel（Hobby）。画面の表示と、バックエンドへの中継・LINE / Apple のログイン処理
-- バックエンド: Render の Web Service（CPU 0.5・メモリ 512MB・1台・常時起動、月 $7）。シンガポール
+- バックエンド: Fly.io の Machine（shared-cpu-1x・メモリ 512MB・1台・常時起動）。東京（nrt）。設定は `backend/fly.toml`、鍵と接続文字列は fly secrets に置く
+  - CPU の保証は1コアの 6.25%（80ms ごとに 5ms）。使わなかった分を貯め（起動直後 5秒・最大 500秒）、それを使って 100% まで出せる。使い切ると保証量まで絞られる（止まらない）
+  - 料金は Machine の大きさと動かした時間で決まり、回数や CPU 時間の上限はない。カードを登録すると毎月 $5 分の利用枠があり、その範囲に収まる見込み
+- 移行前のバックエンド: Render の Web Service（CPU 0.5・メモリ 512MB・常時起動、月 $7）。シンガポール。切り戻しに備えて 2027年1月上旬まで残し、その後停止する
 - DB: Supabase の Postgres 17。東京
 - 定期実行: GitHub Actions の schedule（毎時5分）。実測では6〜9時間おきにしか動いていない（2026年12月28〜30日）
 
 ## 3. ネットワーク設計
 
-- 課題: バックエンド（シンガポール）と DB（東京）が離れていて、問い合わせ1回に約70ms かかる。代表の全結果の取得は、問い合わせ7回と接続の確認（pool_pre_ping）1回で、中央値 577ms
-- Render には日本のリージョンがないため、Render のままでは解消できない
+- 画面（Vercel の関数）・バックエンド（Fly.io）・DB（Supabase）をすべて東京に置く
+- 移行前は、バックエンド（シンガポール）と DB（東京）が離れていて、問い合わせ1回に約70ms かかっていた。代表の全結果の取得は、問い合わせ7回と接続の確認（pool_pre_ping）1回で、中央値 577ms だった。Render には日本のリージョンがないため、移行先を比べた（8章）
+- バックエンドの URL は https://lottery-system-api.fly.dev。Vercel の環境変数 `API_URL` と、GitHub Actions の Secrets の `NOTIFICATIONS_API_URL` がこれを指す
 
 ## 4. セキュリティ設計
 
 ## 5. 監視・ログ設計
 
-- 管理画面の利用状況（/admin/dashboard）で、操作ごとの処理時間（DB の待ち・問い合わせ回数・CPU）と、Render の CPU・メモリ・リクエスト数（直近7日）を見られる。操作ごとの記録はバックエンドのメモリ上にあり、再起動で消える
+- 管理画面の利用状況（/admin/dashboard）で、操作ごとの処理時間（DB の待ち・問い合わせ回数・CPU）を見られる。操作の記録は DB（api_request_logs）に90日分残る。Fly.io の CPU・メモリは `fly status` と Fly.io の管理画面（Metrics）で見る
+- 死活確認: Fly.io が30秒ごとに `/api/v1/health` を呼ぶ（`backend/fly.toml`）
 
 ## 6. バックアップ・DR
 
 ## 7. CI/CD パイプライン
+
+- フロントエンド: `main` への push で Vercel が自動でデプロイする
+- バックエンド: `backend/` で `fly deploy --ha=false` を実行してデプロイする（1台だけ動かす）。push では自動でデプロイされない。起動時に `alembic upgrade head` を実行する
 
 ## 8. コスト見積もり
 
@@ -175,16 +183,16 @@ B〜E の応答時間と CPU 時間は、まだ各環境で測っていない推
 | D | API を TypeScript（Hono）で書き直し、Next.js の中に組み込む。抽選エンジン・通知（APNs の HTTP/2、Web Push の暗号化）も移す | 中継を元のバックエンドに戻す（バックエンドを残しておく） | 書き直す量（バックエンド約4,700行、テスト約240件）。APNs を Vercel の関数から送れるか |
 | E | D と同じく Hono で書き直し、Workers に置く。DB は Hyperdrive 経由。定期実行は Cron Triggers | 中継先 URL を戻す | 無料枠では1,000人規模の抽選が CPU 10ms を超える（推定 343ms）。抽選の実行1回の DB の問い合わせ数（無料枠は50件まで）。Worker が東京の近くで動くか |
 
-### 8.3 おすすめ（暫定）
+### 8.3 結論
 
-現時点のおすすめは **B（Fly.io 東京）** である。採用は依頼者が決める。
+**B（Fly.io 東京）** を採用し、2026年12月30日に移行した (D-093)。理由は次のとおり。
 
 - 今の遅さの原因は CPU ではなく DB との距離で、どの案でも東京に寄せれば全結果の取得は 500ms 以上縮む見込みである
 - B は今のコード・Dockerfile・テストをそのまま使え、移行作業と戻し方がいちばん小さい。月額も現状より安い（$7 → 約 $4.83。カードを登録すると毎月 $5 分の利用枠があり、収まれば $0）
 - D・E は無料で動く見込みだが、バックエンド全体を TypeScript に書き直す必要がある。E の無料枠は、規模が大きくなると抽選が CPU の上限を超える
 - C は無料で今のコードを使えるが、起動の遅さと DB 接続の扱いが未確認である
 
-B に決める前に、Fly.io の東京で実際に測り（依頼書 6章の操作）、推定の 20ms 前後になることを確かめる。
+移行後の実測は、利用状況の画面（操作ごとの処理時間）で確かめ、`measurements.yaml` に candidate_id: B として足す。
 
 ## 9. 環境一覧
 

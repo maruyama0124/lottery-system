@@ -87,7 +87,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-5">
             <li>ログイン: LINE ログイン（LINEヤフー株式会社）、Apple でサインイン（Apple Inc.）</li>
             <li>画面の配信: Vercel</li>
-            <li>サーバーの実行: Render</li>
+            <li>サーバーの実行: Fly.io</li>
             <li>データベース: Supabase</li>
             <li>通知の配信: Apple Push Notification service（Apple Inc.）、各ブラウザの提供元の配信サービス</li>
           </ul>

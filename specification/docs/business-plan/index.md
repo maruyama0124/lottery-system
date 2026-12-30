@@ -2,12 +2,12 @@
 hide:
 - navigation
 doc_type: business-plan
-version: 2.0.0
-last_updated: '2026-09-18'
+version: 2.1.0
+last_updated: '2026-12-30'
 depends_on: []
 derived_by:
 - requirements/index.md
-sync_hash: 95db25dcaa0b
+sync_hash: b13b7aa40364
 dependency_hashes: {}
 ---
 
@@ -79,8 +79,8 @@ Web ブラウザから利用できる練習参加抽選システムを提供す�
 ## 5. 運用方針
 
 - 営利目的ではなく、自サークル内部の運営効率化ツールとして無償運用する。他サークルへの横展開は想定しない
-- ホスティングは Vercel（フロントエンド）/ Render（バックエンド）/ Supabase（データベース）を使用する
-- バックエンドはコールドスタートの回避と稼働の安定性を優先し、Render の有料プランを利用する
+- ホスティングは Vercel（フロントエンド）/ Fly.io（バックエンド・東京）/ Supabase（データベース・東京）を使用する
+- バックエンドはコールドスタートの回避と稼働の安定性を優先し、常時起動にする（Render の有料プランから Fly.io に移した: D-093）
 
 ## 6. 開発ロードマップ
 

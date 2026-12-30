@@ -119,7 +119,7 @@ class PerfMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
-            # アプリの API に当たらないアクセス (Render の死活確認やボットなど) は数えない
+            # アプリの API に当たらないアクセス (ボットなど) は数えない
             route = getattr(scope.get("route"), "path", None)
             if route:
                 perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code, _user_id(scope))

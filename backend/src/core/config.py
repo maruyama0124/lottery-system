@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # 本番 (Supabase / Render) は接続文字列を1本で渡してくるため、
+    # 本番 (Supabase) は接続文字列を1本で渡すため、
     # DATABASE_URL があればそれを優先し、なければ下の DB_* から組み立てる
     db_url: str = Field(default="", validation_alias="DATABASE_URL")
 
@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     @property
     def database_url(self) -> str:
         if self.db_url:
-            # Supabase / Render が返す postgresql:// (または postgres://) を
+            # Supabase が返す postgresql:// (または postgres://) を
             # SQLAlchemy + psycopg3 が解釈できる形に揃える
             for prefix in ("postgresql://", "postgres://"):
                 if self.db_url.startswith(prefix):
