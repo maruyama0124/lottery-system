@@ -9,7 +9,8 @@ import { useRequireRepresentative } from "@/hooks/use-auth";
 import {
   GENDER_LABEL, latestStartedMonth, pct, usageSignals, voteRate, type SignalLevel,
 } from "@/lib/usage-signals";
-import type { UsageMetrics } from "@/types/api";
+import type { ServerLoad, UsageMetrics } from "@/types/api";
+import { ServerLoadSection } from "./server-load";
 
 // 男女の2系列は検証済みの分類色の1・2番目 (青・橙)
 const SERIES = { male: "#257de0", female: "#f47230" } as const;
@@ -51,6 +52,8 @@ export default function DashboardPage() {
   const { data, error, isLoading: loading, mutate } = useApi<UsageMetrics>(
     user?.role === "representative" ? "/v1/usage-metrics" : null,
   );
+  const server = useApi<ServerLoad>(user?.role === "representative" ? "/v1/usage-metrics/server" : null);
+  const reload = () => { mutate(); server.mutate(); };
 
   if (isLoading || !user || user.role !== "representative") return <Loading />;
 
@@ -60,7 +63,7 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-gray-900">利用状況</h1>
         {data && <span className="text-sm text-gray-500">{new Date(data.generated_at).toLocaleString("ja-JP")} 時点</span>}
         <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => mutate()}
+          <button type="button" onClick={reload}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">
             再読み込み
           </button>
@@ -72,6 +75,8 @@ export default function DashboardPage() {
       {loading ? <Loading /> : error ? (
         <ErrorMessage message="データの取得に失敗しました" onRetry={() => mutate()} />
       ) : data ? <Dashboard data={data} /> : null}
+      {server.data && <div className="mt-5"><ServerLoadSection data={server.data} /></div>}
+      {server.error && <div className="mt-5"><ErrorMessage message="サーバーの負荷を取得できませんでした" onRetry={() => server.mutate()} /></div>}
     </div>
   );
 }

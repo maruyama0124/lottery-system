@@ -90,3 +90,44 @@ class UsageMetrics(BaseModel):
     votes_per_voter: list[DaysCount]
     assigned_via: list[ViaCount]
     inactive_voters: int
+
+
+class RouteLoad(BaseModel):
+    method: str
+    route: str
+    count: int
+    errors: int
+    total_ms_median: float
+    total_ms_p95: float
+    db_ms_median: float
+    db_share: float
+    db_count_median: float
+    cpu_ms_median: float
+
+
+class TimePoint(BaseModel):
+    t: datetime
+    v: float
+
+
+class RequestPoint(BaseModel):
+    t: datetime
+    by_status: dict[str, int]
+
+
+class RenderMetrics(BaseModel):
+    days: int
+    cpu: list[TimePoint]
+    cpu_limit: float | None
+    memory: list[TimePoint]
+    memory_limit: float | None
+    requests: list[RequestPoint]
+
+
+class ServerLoad(BaseModel):
+    """API ごとの負荷はこのプロセスが起動してからの集計。Render の数字はキー未設定なら null"""
+    since: datetime
+    memory_mb: float | None
+    routes: list[RouteLoad]
+    render: RenderMetrics | None
+    render_error: str | None

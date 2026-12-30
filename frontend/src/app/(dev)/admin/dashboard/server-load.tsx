@@ -1,0 +1,183 @@
+"use client";
+
+// 利用状況の画面の「サーバーの負荷」。Render の CPU・メモリ・リクエスト数 (直近7日) と、API ごとの負荷 (バックエンドの起動から)
+import type { RouteLoad, ServerLoad } from "@/types/api";
+
+const BAR = "#257de0";
+const MB = 1024 * 1024;
+
+const ROUTE_LABEL: Record<string, string> = {
+  "GET /users/me": "自分の情報",
+  "GET /practice-months": "練習月の一覧",
+  "GET /practice-months/{pm_id}": "練習月の詳細",
+  "GET /practice-months/{pm_id}/participation": "参加表",
+  "GET /practice-months/{pm_id}/results/me": "自分の結果",
+  "GET /practice-months/{pm_id}/results": "全結果 (代表)",
+  "GET /practice-months/{pm_id}/vote-summary": "投票集計 (代表)",
+  "GET /practice-months/{pm_id}/votes/me": "自分の投票",
+  "PUT /practice-months/{pm_id}/votes/me": "投票の保存",
+  "POST /practice-months/{pm_id}/lottery": "抽選の実行",
+  "PUT /practice-months/{pm_id}/assignments": "参加日の微調整",
+  "POST /practice-months/{pm_id}/publish": "結果の公開",
+  "POST /users/me/open": "開いた記録",
+  "GET /users": "名簿 (代表)",
+  "POST /auth/line/login": "LINE ログイン",
+  "POST /auth/apple/login": "Apple ログイン",
+  "POST /internal/notifications/run": "通知の定期実行",
+  "GET /usage-metrics": "利用状況",
+  "GET /usage-metrics/server": "サーバーの負荷",
+};
+
+const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export function ServerLoadSection({ data }: { data: ServerLoad }) {
+  const r = data.render;
+  const cpuMax = r ? Math.max(...r.cpu.map((p) => p.v), 0) : 0;
+  const cpuAvg = r && r.cpu.length ? r.cpu.reduce((a, p) => a + p.v, 0) / r.cpu.length : 0;
+  const memMax = r ? Math.max(...r.memory.map((p) => p.v), 0) : 0;
+  const reqTotal = r ? r.requests.reduce((a, p) => a + Object.values(p.by_status).reduce((x, y) => x + y, 0), 0) : 0;
+  const req5xx = r ? r.requests.reduce((a, p) => a + Object.entries(p.by_status)
+    .filter(([code]) => code.startsWith("5")).reduce((x, [, n]) => x + n, 0), 0) : 0;
+  const pctOf = (v: number, limit: number | null) => (limit ? `${((v / limit) * 100).toFixed(1)}%` : "—");
+
+  return (
+    <section className="space-y-5">
+      <h2 className="pt-4 text-lg font-bold text-gray-900">サーバーの負荷</h2>
+
+      {r ? (
+        <>
+          <div className="grid grid-cols-4 gap-4">
+            <Tile label={`CPU の最大 (${r.days}日)`} value={pctOf(cpuMax, r.cpu_limit)}
+              sub={`平均 ${pctOf(cpuAvg, r.cpu_limit)}・上限 ${r.cpu_limit ?? "—"} コア`} />
+            <Tile label={`メモリの最大 (${r.days}日)`} value={`${Math.round(memMax / MB)}MB`}
+              sub={`上限 ${r.memory_limit ? Math.round(r.memory_limit / MB) : "—"}MB・${pctOf(memMax, r.memory_limit)}`} />
+            <Tile label="今のメモリ" value={data.memory_mb != null ? `${Math.round(data.memory_mb)}MB` : "—"} />
+            <Tile label={`リクエスト (${r.days}日)`} value={`${reqTotal.toLocaleString()}件`}
+              sub={`500番台 ${req5xx}件`} alert={req5xx > 0} />
+          </div>
+          <div className="grid grid-cols-3 gap-5">
+            <Card title="CPU (1時間平均・上限に対する割合)">
+              <Columns points={r.cpu.map((p) => ({ t: p.t, v: r.cpu_limit ? (p.v / r.cpu_limit) * 100 : 0 }))}
+                format={(v) => `${v.toFixed(2)}%`} />
+            </Card>
+            <Card title="メモリ (1時間の最大)">
+              <Columns points={r.memory.map((p) => ({ t: p.t, v: p.v / MB }))} format={(v) => `${Math.round(v)}MB`} />
+            </Card>
+            <Card title="リクエスト数 (1時間ごと)">
+              <Columns
+                points={r.requests.map((p) => ({ t: p.t, v: Object.values(p.by_status).reduce((x, y) => x + y, 0) }))}
+                format={(v) => `${v}件`} />
+            </Card>
+          </div>
+        </>
+      ) : (
+        <Card title="Render の数字">
+          <p className="text-sm text-gray-500">{data.render_error ?? "Render の API キーが未設定です"}</p>
+        </Card>
+      )}
+
+      <Card title={`API ごとの負荷 (${fmtTime(data.since)} の起動から)`}>
+        <RouteTable routes={data.routes} />
+      </Card>
+    </section>
+  );
+}
+
+function RouteTable({ routes }: { routes: RouteLoad[] }) {
+  if (!routes.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
+  const maxTotal = Math.max(...routes.map((r) => r.total_ms_median), 1);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm tabular-nums">
+        <thead>
+          <tr className="border-b border-gray-200 text-xs text-gray-500">
+            {["API", "回数", "時間の中央値", "", "上位5%", "うち DB", "DB の割合", "DB の回数", "CPU", "500番台"].map((h, i) => (
+              <th key={i} className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 || i === 3 ? "text-left" : "text-right"}`}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {routes.map((r) => {
+            const key = `${r.method} ${r.route}`;
+            return (
+              <tr key={key} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+                <td className="px-3 py-2">
+                  <span className="block text-gray-900">{ROUTE_LABEL[key] ?? key}</span>
+                  {ROUTE_LABEL[key] && <span className="block font-mono text-[11px] text-gray-400">{key}</span>}
+                </td>
+                <Num v={r.count.toLocaleString()} />
+                <Num v={`${r.total_ms_median}ms`} />
+                <td className="w-40 px-3 py-2">
+                  <div className="flex h-3 overflow-hidden rounded-r" style={{ width: `${(r.total_ms_median / maxTotal) * 100}%` }}
+                    title={`DB ${r.db_ms_median}ms / 全体 ${r.total_ms_median}ms`}>
+                    <span style={{ flex: `${Math.min(r.db_ms_median, r.total_ms_median)} 0 0`, background: BAR }} />
+                    <span style={{ flex: `${Math.max(r.total_ms_median - r.db_ms_median, 0)} 0 0`, background: "#9fc6f2" }} />
+                  </div>
+                </td>
+                <Num v={`${r.total_ms_p95}ms`} />
+                <Num v={`${r.db_ms_median}ms`} />
+                <Num v={`${Math.round(r.db_share * 100)}%`} />
+                <Num v={`${r.db_count_median}回`} />
+                <Num v={`${r.cpu_ms_median}ms`} />
+                <td className={`px-3 py-2 text-right ${r.errors ? "font-bold text-red-600" : "text-gray-700"}`}>{r.errors}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="mt-3 flex gap-4 text-xs text-gray-600">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: BAR }} />DB の待ち時間</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: "#9fc6f2" }} />それ以外</span>
+      </div>
+    </div>
+  );
+}
+
+/** 1時間ごとの縦棒。ホバーで時刻と値を出す */
+function Columns({ points, format }: { points: { t: string; v: number }[]; format: (v: number) => string }) {
+  if (!points.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
+  const max = Math.max(...points.map((p) => p.v), 0);
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-[11px] text-gray-400">
+        <span>最大 {format(max)}</span>
+      </div>
+      <div className="mt-1 flex h-32 items-end gap-px border-b border-gray-300">
+        {points.map((p) => (
+          <div key={p.t} className="group relative flex h-full flex-1 items-end" title={`${fmtTime(p.t)} ${format(p.v)}`}>
+            <div className="w-full rounded-t-sm group-hover:opacity-70"
+              style={{ height: `${max ? (p.v / max) * 100 : 0}%`, minHeight: p.v ? 1 : 0, background: BAR }} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-gray-500">
+        <span>{fmtTime(points[0].t)}</span>
+        <span>{fmtTime(points[points.length - 1].t)}</span>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-5">
+      <h3 className="mb-4 text-sm font-bold text-gray-900">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Tile({ label, value, sub, alert }: { label: string; value: string; sub?: string; alert?: boolean }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className={`mt-1 text-3xl font-bold tabular-nums ${alert ? "text-red-600" : "text-gray-900"}`}>{value}</p>
+      {sub && <p className="mt-1 text-xs text-gray-500">{sub}</p>}
+    </div>
+  );
+}
+
+function Num({ v }: { v: string | number }) {
+  return <td className="px-3 py-2 text-right text-gray-700">{v}</td>;
+}

@@ -322,3 +322,25 @@ export interface UsageMetrics {
   assigned_via: { via: string; n: number }[];
   inactive_voters: number;
 }
+
+// サーバーの負荷。API ごとの値はバックエンドが起動してからの集計
+export interface RouteLoad {
+  method: string; route: string; count: number; errors: number;
+  total_ms_median: number; total_ms_p95: number; db_ms_median: number; db_share: number;
+  db_count_median: number; cpu_ms_median: number;
+}
+
+export interface ServerLoad {
+  since: string;
+  memory_mb: number | null;
+  routes: RouteLoad[];
+  render: {
+    days: number;
+    cpu: { t: string; v: number }[];
+    cpu_limit: number | null;
+    memory: { t: string; v: number }[];
+    memory_limit: number | null;
+    requests: { t: string; by_status: Record<string, number> }[];
+  } | null;
+  render_error: string | null;
+}

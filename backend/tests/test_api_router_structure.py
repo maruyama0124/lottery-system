@@ -29,7 +29,7 @@ ROUTES = {
     'results': {('GET', '/practice-months/{pm_id}/results/me'),
         ('GET', '/practice-months/{pm_id}/participation'), ('GET', '/practice-months/{pm_id}/results'),
         ('PUT', '/practice-months/{pm_id}/assignments'), ('POST', '/practice-months/{pm_id}/publish')},
-    'usage': {('GET', '/usage-metrics')},
+    'usage': {('GET', '/usage-metrics'), ('GET', '/usage-metrics/server')},
 }
 
 

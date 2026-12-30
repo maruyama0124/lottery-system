@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:ryoya.maruyama.0124@gmail.com"
     # 定期実行 (GitHub Actions) が通知の API を呼ぶときの合言葉
     cron_secret: str = ""
+    # 利用状況の画面でサーバーの負荷を見るための Render の API キー (Monitoring の Read だけを許可したもの)。
+    # 未設定なら Render の数字は出さない
+    render_api_key: str = ""
+    render_service_id: str = ""
 
     port: int = 8000
 

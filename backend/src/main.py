@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from src.api import auth, health, lottery, notifications, practice_months, results, usage, users, votes
 from src.core.errors import AppError
+from src.core import perf
 import logging
 
 API_PREFIX = "/api/v1"
@@ -65,7 +66,34 @@ def create_app() -> FastAPI:
     app.include_router(results.router, prefix=API_PREFIX)
     app.include_router(usage.router, prefix=API_PREFIX)
 
+    app.add_middleware(PerfMiddleware)
     return app
+
+
+class PerfMiddleware:
+    """API ごとの負荷を記録する (src/core/perf.py)。ルートの種類はルーティングの後に scope に入る"""
+
+    def __init__(self, app) -> None:  # noqa: ANN001
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        if scope["type"] != "http" or scope["path"] in perf.SKIP_PATHS:
+            await self.app(scope, receive, send)
+            return
+        token = perf.start()
+        status_code = 500
+
+        async def send_wrapper(message) -> None:  # noqa: ANN001
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            route = getattr(scope.get("route"), "path", None) or "(不明なパス)"
+            perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code)
 
 
 app = create_app()

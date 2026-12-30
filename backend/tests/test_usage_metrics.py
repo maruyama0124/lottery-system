@@ -84,3 +84,45 @@ def test_usage_counts_members_votes_lottery_and_notifications(client, db_session
     text = res.text
     for secret in ("テスト", "承認待ち", "Upending", "tok-a", a, b):
         assert secret not in text
+
+
+def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch) -> None:
+    from src.core import perf, render_metrics
+    perf.reset()
+    _rep, rep = make_user(role="representative")
+    member_id, member = make_user()
+    client.get("/api/v1/health")
+    client.get("/api/v1/users/me", headers=auth_header(member))
+    client.get("/api/v1/practice-months/pmn_missing", headers=auth_header(member))
+    assert client.get(SERVER := "/api/v1/usage-metrics/server", headers=auth_header(member)).status_code == 403
+
+    monkeypatch.setattr(render_metrics, "fetch", lambda: None)
+    body = client.get(SERVER, headers=auth_header(rep)).json()
+    routes = {f"{r['method']} {r['route']}": r for r in body["routes"]}
+    assert "GET /health" not in routes
+    me = routes["GET /users/me"]
+    assert me["count"] == 1 and me["db_count_median"] >= 1 and me["total_ms_median"] > 0
+    assert routes["GET /practice-months/{pm_id}"]["count"] == 1
+    assert body["render"] is None and body["render_error"] is None
+    assert member_id not in str(body) and "pmn_missing" not in str(body)
+
+
+def test_server_load_still_answers_when_render_is_unreachable(client, make_user, monkeypatch) -> None:
+    import httpx
+    from src.core import render_metrics
+
+    def broken():
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(render_metrics, "fetch", broken)
+    _rep, rep = make_user(role="representative")
+    body = client.get("/api/v1/usage-metrics/server", headers=auth_header(rep)).json()
+    assert body["render"] is None and body["render_error"]
+
+
+def test_render_series_merge_instances_by_time() -> None:
+    from src.core.render_metrics import _latest, _series
+    rows = [{"values": [{"timestamp": "2026-12-01T00:00:00Z", "value": 0.1}, {"timestamp": "2026-12-01T01:00:00Z", "value": 0.2}]},
+            {"values": [{"timestamp": "2026-12-01T01:00:00Z", "value": 0.3}]}]
+    assert _series(rows) == [{"t": "2026-12-01T00:00:00Z", "v": 0.1}, {"t": "2026-12-01T01:00:00Z", "v": 0.3}]
+    assert _latest(rows) == 0.3
