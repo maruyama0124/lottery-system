@@ -26,7 +26,26 @@ const ROUTE_LABEL: Record<string, string> = {
   "POST /internal/notifications/run": "通知の定期実行",
   "GET /usage-metrics": "利用状況",
   "GET /usage-metrics/server": "サーバーの負荷",
+  "PUT /practice-months/{pm_id}/quotas": "参加人数枠の保存",
+  "GET /practice-months/{pm_id}/executions": "抽選の履歴",
+  "POST /practice-months/batch": "練習月の作成",
+  "PUT /practice-months/{pm_id}": "練習月の編集",
+  "POST /practices/batch": "練習日の追加",
+  "GET /practices/suggestions": "練習日の候補",
+  "DELETE /practices/{practice_id}": "練習日の削除",
+  "GET /practices/{practice_id}/genders": "練習日の男女設定",
+  "PUT /practices/{practice_id}/genders": "練習日の男女設定の保存",
+  "POST /auth/line/register": "LINE で新規登録",
+  "POST /auth/apple/register": "Apple で新規登録",
+  "DELETE /users/me": "退会",
+  "PUT /users/{user_id}/role": "代表の任命",
+  "DELETE /users/{user_id}": "メンバーの削除",
+  "GET /push/config": "通知の設定の取得",
+  "PUT /users/me/push-subscription": "通知の登録",
+  "POST /users/me/push-subscription/delete": "通知の解除",
 };
+
+const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)}秒` : `${Math.round(v)}ms`);
 
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -71,13 +90,13 @@ export function ServerLoadSection({ data }: { data: ServerLoad }) {
             </Card>
           </div>
         </>
-      ) : (
+      ) : data.render_error ? (
         <Card title="Render の数字">
-          <p className="text-sm text-gray-500">{data.render_error ?? "Render の API キーが未設定です"}</p>
+          <p className="text-sm text-gray-500">{data.render_error}</p>
         </Card>
-      )}
+      ) : null}
 
-      <Card title={`API ごとの負荷 (${fmtTime(data.since)} の起動から)`}>
+      <Card title={`操作ごとの処理時間（${fmtTime(data.since)} から）`}>
         <RouteTable routes={data.routes} />
       </Card>
     </section>
@@ -92,7 +111,7 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
       <table className="w-full text-sm tabular-nums">
         <thead>
           <tr className="border-b border-gray-200 text-xs text-gray-500">
-            {["API", "回数", "時間の中央値", "", "上位5%", "うち DB", "DB の割合", "DB の回数", "CPU", "500番台"].map((h, i) => (
+            {["画面・操作", "回数", "ふだんの時間", "", "遅いとき", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "エラー"].map((h, i) => (
               <th key={i} className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 || i === 3 ? "text-left" : "text-right"}`}>{h}</th>
             ))}
           </tr>
@@ -103,11 +122,10 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
             return (
               <tr key={key} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="px-3 py-2">
-                  <span className="block text-gray-900">{ROUTE_LABEL[key] ?? key}</span>
-                  {ROUTE_LABEL[key] && <span className="block font-mono text-[11px] text-gray-400">{key}</span>}
+                  <span className="text-gray-900" title={key}>{ROUTE_LABEL[key] ?? "その他"}</span>
                 </td>
                 <Num v={r.count.toLocaleString()} />
-                <Num v={`${r.total_ms_median}ms`} />
+                <Num v={ms(r.total_ms_median)} />
                 <td className="w-40 px-3 py-2">
                   <div className="flex h-3 overflow-hidden rounded-r" style={{ width: `${(r.total_ms_median / maxTotal) * 100}%` }}
                     title={`DB ${r.db_ms_median}ms / 全体 ${r.total_ms_median}ms`}>
@@ -115,11 +133,10 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
                     <span style={{ flex: `${Math.max(r.total_ms_median - r.db_ms_median, 0)} 0 0`, background: "#9fc6f2" }} />
                   </div>
                 </td>
-                <Num v={`${r.total_ms_p95}ms`} />
-                <Num v={`${r.db_ms_median}ms`} />
-                <Num v={`${Math.round(r.db_share * 100)}%`} />
+                <Num v={ms(r.total_ms_p95)} />
+                <Num v={ms(r.db_ms_median)} />
                 <Num v={`${r.db_count_median}回`} />
-                <Num v={`${r.cpu_ms_median}ms`} />
+                <Num v={ms(r.cpu_ms_median)} />
                 <td className={`px-3 py-2 text-right ${r.errors ? "font-bold text-red-600" : "text-gray-700"}`}>{r.errors}</td>
               </tr>
             );

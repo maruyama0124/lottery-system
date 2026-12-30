@@ -77,7 +77,7 @@ class PerfMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
-        if scope["type"] != "http" or scope["path"] in perf.SKIP_PATHS:
+        if scope["type"] != "http" or scope["method"] in ("HEAD", "OPTIONS") or scope["path"] in perf.SKIP_PATHS:
             await self.app(scope, receive, send)
             return
         token = perf.start()
@@ -92,8 +92,10 @@ class PerfMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
-            route = getattr(scope.get("route"), "path", None) or "(不明なパス)"
-            perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code)
+            # アプリの API に当たらないアクセス (Render の死活確認やボットなど) は数えない
+            route = getattr(scope.get("route"), "path", None)
+            if route:
+                perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code)
 
 
 app = create_app()

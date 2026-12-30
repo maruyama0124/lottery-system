@@ -92,6 +92,9 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     _rep, rep = make_user(role="representative")
     member_id, member = make_user()
     client.get("/api/v1/health")
+    client.get("/")
+    client.head("/api/v1/users/me")
+    client.get("/wp-login.php")
     client.get("/api/v1/users/me", headers=auth_header(member))
     client.get("/api/v1/practice-months/pmn_missing", headers=auth_header(member))
     assert client.get(SERVER := "/api/v1/usage-metrics/server", headers=auth_header(member)).status_code == 403
@@ -100,6 +103,8 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     body = client.get(SERVER, headers=auth_header(rep)).json()
     routes = {f"{r['method']} {r['route']}": r for r in body["routes"]}
     assert "GET /health" not in routes
+    assert all(r["route"].startswith("/") and r["method"] not in ("HEAD", "OPTIONS") for r in body["routes"])
+    assert set(routes) == {"GET /users/me", "GET /practice-months/{pm_id}", "GET /usage-metrics/server"}
     me = routes["GET /users/me"]
     assert me["count"] == 1 and me["db_count_median"] >= 1 and me["total_ms_median"] > 0
     assert routes["GET /practice-months/{pm_id}"]["count"] == 1
