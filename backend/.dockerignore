@@ -1,0 +1,11 @@
+# イメージに入れないもの。.env (手元の鍵) を本番のイメージに入れないため
+.env
+.env.*
+!.env.example
+tests/
+scripts/dev/
+**/__pycache__/
+.pytest_cache/
+fly.toml
+.DS_Store
+.simulation/

@@ -4,8 +4,8 @@
 # GitHub の定期実行は数分〜数十分遅れることがあるが、送る時刻を過ぎていれば次の実行で送るため取りこぼさない。
 #
 # リポジトリの Settings → Secrets and variables → Actions に次の2つを登録する:
-#   NOTIFICATIONS_API_URL  … バックエンドの URL（例: https://xxxx.onrender.com）。末尾の / は付けない
-#   CRON_SECRET            … Render の環境変数 CRON_SECRET と同じ値
+#   NOTIFICATIONS_API_URL  … バックエンドの URL（例: https://lottery-system-api.fly.dev）。末尾の / は付けない
+#   CRON_SECRET            … バックエンドの環境変数 (fly secrets) CRON_SECRET と同じ値
 name: notifications
 
 on:

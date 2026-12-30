@@ -27,7 +27,8 @@
   region: nrt
   runtime: python
   monthly_fixed_usd: 4.83             # 512MB の $3.69 × 東京の係数 1.308
-  instance: { cpu_cores: null, memory_mb: 512 }   # shared-cpu-1x。共有 CPU の保証量は未確認
+  # shared-cpu-1x。CPU の保証は1コアの 6.25% (80ms ごとに 5ms)。貯めた分 (起動時 5秒・最大 500秒) を使うと 100% まで出せる
+  instance: { cpu_cores: 0.0625, memory_mb: 512, burst_balance_initial_sec: 5, burst_balance_max_sec: 500 }
   limits:
     cpu_ms_per_request: null
     cpu_hours_per_month: null
@@ -36,11 +37,13 @@
     memory_gb_hours_per_month: null
     max_duration_sec: null
     external_requests_per_run: null
-  free_credit_usd_per_month: 5        # 要確認。公式ページに「カード登録後は毎月 $5 分の利用」とある。依頼書の「無料枠なし」と食い違う
+  free_credit_usd_per_month: 5        # 公式: カードを登録すると毎月 $5 分の利用 (Free プラン)。依頼書の「無料枠なし」と食い違う
   on_limit_exceeded: 遅くなる
-  note: 東京の係数 1.308 は検索結果から。公式の地域別の表はスクリプトで描かれていて本文を取得できなかった (要確認)
+  note: 東京の係数 1.308 は検索結果から。公式の地域別の表はスクリプトで描かれていて本文を取得できなかった (要確認)。外への通信はアジアで $0.04/GB。上限を超えると止まらず、CPU が保証量に絞られて遅くなる
   sources:
   - url: https://docs.fly.io/about/pricing
+    checked_at: 2026-12-30
+  - url: https://docs.fly.io/machines/cpu-performance
     checked_at: 2026-12-30
 
 - id: C

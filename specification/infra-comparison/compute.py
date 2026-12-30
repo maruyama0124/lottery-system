@@ -112,11 +112,18 @@ def evaluate(c: dict, w: dict) -> dict:
                      ASSUME["full_results_queries"] / lim["external_requests_per_run"]))
     if c["instance"]["cpu_cores"]:
         cores = w["peak_requests_per_hour"] * cpu_ms / 1000 / 3600
-        rows.append(("最も混んだ1時間の CPU", f"{cores:.4f} / {c['instance']['cpu_cores']} コア", cores / c["instance"]["cpu_cores"]))
-    elif c["id"] == "B":
-        rows.append(("最も混んだ1時間の CPU", "共有 CPU の保証量が未確認", None))
+        label = "最も混んだ1時間の CPU" + (" (保証量に対して)" if c["instance"].get("burst_balance_initial_sec") else "")
+        rows.append((label, f"{cores:.4f} / {c['instance']['cpu_cores']} コア", cores / c["instance"]["cpu_cores"]))
+    if c["instance"].get("burst_balance_initial_sec") and lot_ms is not None:
+        # 抽選の1回は貯めた分を使って 100% で動く。起動直後の貯め (いちばん少ない) で判定する
+        burst_ms = c["instance"]["burst_balance_initial_sec"] * 1000
+        rows.append(("抽選1回の CPU (起動直後の貯めに対して)", f"{lot_ms} / {burst_ms} ms ({lot_kind})", lot_ms / burst_ms))
 
     cost = c["monthly_fixed_usd"]
+    cost_note = ""
+    if c.get("free_credit_usd_per_month"):
+        net = max(0.0, cost - c["free_credit_usd_per_month"])
+        cost_note = f" (毎月の ${c['free_credit_usd_per_month']} 枠で ${net:.2f})"
     if c["id"] == "E-paid":
         inc, over = c["included"], c["overage_usd"]
         cost += max(0, req_m - inc["requests_per_month"]) / 1e6 * over["per_million_requests"]
@@ -124,7 +131,7 @@ def evaluate(c: dict, w: dict) -> dict:
     known = [r for r in rows if r[2] is not None]
     worst = max(known, key=lambda r: r[2]) if known else None
     unknown = [r[0] for r in rows if r[2] is None]
-    return {"cost": cost, "rows": rows, "worst": worst, "unknown": unknown, "full_results_ms": full_results_ms,
+    return {"cost": cost, "cost_note": cost_note, "rows": rows, "worst": worst, "unknown": unknown, "full_results_ms": full_results_ms,
             "cpu_ms": cpu_ms, "cpu_kind": cpu_kind}
 
 
@@ -149,7 +156,7 @@ def main() -> None:
             kind = "実測" if c["id"] == "A" else "推定"
             diff = r["full_results_ms"] - base_full
             out.append(
-                f"| {c['id']} {c['name']} | ${r['cost']:.2f} | {worst[0] if worst else '—'} | "
+                f"| {c['id']} {c['name']} | ${r['cost']:.2f}{r['cost_note']} | {worst[0] if worst else '—'} | "
                 f"{fmt_rate(worst[2]) if worst else '—'} | {verdict} | {r['full_results_ms']}ms ({kind}) | "
                 f"{'—' if c['id'] == 'A' else f'{diff:+.0f}ms'} |"
             )
