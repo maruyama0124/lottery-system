@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # 未設定なら Render の数字は出さない
     render_api_key: str = ""
     render_service_id: str = ""
-    # 操作の記録 (api_request_logs) に保存しない利用者の ID。カンマ区切り。開発者自身の操作を数字に混ぜないため
+    # 利用状況の画面から除く利用者の ID。カンマ区切り。操作の記録に保存せず、人数・投票・名前などすべての数字からも除く (開発者自身)
     perf_exclude_user_ids: str = ""
 
     port: int = 8000

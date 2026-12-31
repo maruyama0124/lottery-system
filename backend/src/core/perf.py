@@ -69,7 +69,7 @@ def finish(token: tuple[_Current, object, float, float, datetime], method: str, 
            user_id: str | None = None, path_params: dict[str, str] | None = None) -> None:
     cur, ctx_token, wall0, cpu0, at = token
     _current.reset(ctx_token)
-    if user_id and user_id in _excluded_users():
+    if user_id and user_id in excluded_users():
         return
     record = {
         "id": generate_id("arl"), "user_id": user_id, "method": method, "path": route, "at": at, "status": status,
@@ -97,8 +97,8 @@ FROM api_operations o WHERE o.method = :method AND o.path = :path
 _DELETE_OLD = text("DELETE FROM api_request_logs WHERE requested_at < now() - make_interval(days => :days)")
 
 
-def _excluded_users() -> set[str]:
-    """設定 PERF_EXCLUDE_USER_IDS の利用者の操作は保存しない"""
+def excluded_users() -> set[str]:
+    """設定 PERF_EXCLUDE_USER_IDS の利用者。操作は保存せず、利用状況のすべての数字から除く"""
     from src.core.config import get_settings
 
     return {u.strip() for u in get_settings().perf_exclude_user_ids.split(",") if u.strip()}

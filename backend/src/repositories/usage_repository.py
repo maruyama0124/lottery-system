@@ -141,11 +141,11 @@ class UsageRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def metrics(self) -> dict[str, Any]:
-        return self.db.execute(USAGE_METRICS_SQL).scalar_one()
+    def metrics(self, excluded: list[str]) -> dict[str, Any]:
+        return self.db.execute(USAGE_METRICS_SQL, {"excluded": excluded}).scalar_one()
 
-    def people(self) -> dict[str, Any]:
-        return self.db.execute(USAGE_PEOPLE_SQL).scalar_one()
+    def people(self, excluded: list[str]) -> dict[str, Any]:
+        return self.db.execute(USAGE_PEOPLE_SQL, {"excluded": excluded}).scalar_one()
 
     def targets(self, month_ids: list[str], practice_ids: list[str], user_ids: list[str]) -> dict[str, dict]:
         """操作の記録のパスの ID を、月・練習日・名前に引き当てる"""
@@ -155,9 +155,9 @@ class UsageRepository:
             "users": {r.id: r.name for r in self.db.execute(TARGET_USERS_SQL, {"ids": user_ids})},
         }
 
-    def server_load(self, days: int, viewer_id: str | None) -> dict[str, Any]:
-        """直近 days 日の操作の記録。viewer_id (画面を見ている代表) 自身の操作は除く"""
-        params = {"days": days, "viewer": viewer_id, "limit": RECENT_LIMIT}
+    def server_load(self, days: int, viewer_id: str | None, excluded: list[str]) -> dict[str, Any]:
+        """直近 days 日の操作の記録。viewer_id (画面を見ている代表) と excluded の人の操作は除く"""
+        params = {"days": days, "viewer": viewer_id, "limit": RECENT_LIMIT, "excluded": excluded}
         return {
             "since": self.db.execute(SERVER_SINCE_SQL, params).scalar(),
             "routes": [dict(r._mapping) for r in self.db.execute(SERVER_ROUTES_SQL, params)],
@@ -196,11 +196,11 @@ SELECT json_build_object(
     WHERE u.is_deleted IS FALSE
   ) t),
   'executions', (SELECT coalesce(json_agg(t ORDER BY t.executed_at DESC), '[]') FROM (
-    SELECT pm.year_month, pm.gender, x.created_at AS executed_at, eu.name AS executed_by, x.is_active,
+    SELECT pm.year_month, pm.gender, x.created_at AS executed_at, coalesce(eu.name, '—') AS executed_by, x.is_active,
            (SELECT count(*) FROM assignments a WHERE a.lottery_execution_id = x.id AND a.is_deleted IS FALSE) AS assigned
     FROM lottery_executions x
     JOIN practice_months pm ON pm.id = x.practice_month_id
-    JOIN users eu ON eu.id = x.executed_by
+    LEFT JOIN users eu ON eu.id = x.executed_by
     WHERE x.is_deleted IS FALSE AND pm.is_deleted IS FALSE
     ORDER BY x.created_at DESC LIMIT 100
   ) t),
@@ -221,6 +221,7 @@ RECENT_LIMIT = 3000
 _SERVER_WHERE = """
   l.requested_at >= now() - make_interval(days => :days)
   AND (CAST(:viewer AS varchar) IS NULL OR l.user_id IS DISTINCT FROM CAST(:viewer AS varchar))
+  AND (l.user_id IS NULL OR l.user_id <> ALL(CAST(:excluded AS varchar[])))
 """
 SERVER_SINCE_SQL = text(f"SELECT min(l.requested_at) FROM api_request_logs l WHERE {_SERVER_WHERE}")
 SERVER_ROUTES_SQL = text(f"""
@@ -252,3 +253,30 @@ LIMIT :limit
 TARGET_MONTHS_SQL = text("SELECT id, year_month, gender FROM practice_months WHERE id = ANY(:ids)")
 TARGET_PRACTICES_SQL = text("SELECT id, practice_date FROM practices WHERE id = ANY(:ids)")
 TARGET_USERS_SQL = text("SELECT id, name FROM users WHERE id = ANY(:ids)")
+
+
+# ---- 除く人 (設定 PERF_EXCLUDE_USER_IDS。開発者自身) を、利用状況のすべての数字から外す ----
+# 利用者に結びつく表を、除く人の行を外した CTE (x_...) に置き換える。抽選の実行の記録は月の記録として残し、実行した人の名前だけ出さない
+_EXCLUDE_TABLES = {
+    "users": "id",
+    "votes": "user_id",
+    "assignments": "user_id",
+    "monthly_member_results": "user_id",
+    "push_subscriptions": "user_id",
+    "notification_deliveries": "user_id",
+}
+_EXCLUDE_CTES = ",\n".join(
+    f"x_{t} AS (SELECT * FROM {t} WHERE {c} <> ALL(CAST(:excluded AS varchar[])))" for t, c in _EXCLUDE_TABLES.items()
+)
+
+
+def _excluding(sql: str) -> str:
+    import re
+
+    body = re.sub(r"\b(FROM|JOIN)\s+(" + "|".join(_EXCLUDE_TABLES) + r")\b", r"\1 x_\2", sql)
+    assert body.lstrip().startswith("WITH ")
+    return "WITH " + _EXCLUDE_CTES + ",\n" + body.lstrip()[len("WITH "):]
+
+
+USAGE_METRICS_SQL = text(_excluding(USAGE_METRICS_SQL.text))
+USAGE_PEOPLE_SQL = text(_excluding(USAGE_PEOPLE_SQL.text))

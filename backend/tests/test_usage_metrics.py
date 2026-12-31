@@ -248,3 +248,34 @@ def test_path_ids_are_saved_and_shown_as_month_practice_and_member(client, db_se
     assert display_path("/practices/{practice_id}/genders", {"practice_id": "prc_1"}, found) == "/practices/{1月12日の練習}/genders"
     assert display_path("/users/{user_id}/role", {"user_id": target_id}, found) == "/users/{テスト 太郎2}/role"
     assert display_path("/practice-months/{pm_id}", {}, found) == "/practice-months/{月}"  # ID を記録する前の行
+
+
+def test_excluded_user_is_left_out_of_every_dashboard_number(client, db_session, make_user, monkeypatch) -> None:
+    from src.core.config import get_settings
+    from src.db.models import LotteryExecution
+    dev_id, dev = make_user(role="representative")  # 除く人 (開発者自身。代表として抽選もする)
+    _rep2, rep2 = make_user(role="representative")
+    b, _ = make_user(grade=1)
+    pm, (p1, _p2) = _month(db_session)
+    db_session.add_all([
+        Vote(id="vot_x1", user_id=dev_id, practice_id=p1.id), Vote(id="vot_x2", user_id=b, practice_id=p1.id),
+        PushSubscription(id="psb_x1", user_id=dev_id, channel="apns", token="tok-x", platform="ios"),
+        LotteryExecution(id="lex_x1", practice_month_id=pm.id, executed_by=dev_id, random_seed=1,
+                         settings_snapshot={}, is_active=True),
+        MonthlyMemberResult(id="mmr_x1", practice_month_id=pm.id, user_id=dev_id, votes_count=1, wins_count=0, losses_count=1),
+    ])
+    db_session.flush()
+    before = client.get("/api/v1/usage-metrics", headers=auth_header(rep2)).json()
+    monkeypatch.setattr(get_settings(), "perf_exclude_user_ids", dev_id)
+    after = client.get("/api/v1/usage-metrics", headers=auth_header(rep2)).json()
+    people = client.get("/api/v1/usage-metrics/people", headers=auth_header(rep2)).json()
+
+    dev_name = db_session.get(User, dev_id).name
+    assert after["members"]["active"] == before["members"]["active"] - 1
+    assert after["push"]["members_with_push"] == before["push"]["members_with_push"] - 1
+    month = lambda body: next(m for m in body["months"] if m["year_month"] == "2099-01")  # noqa: E731
+    assert (month(before)["voters"], month(after)["voters"]) == (2, 1)
+    assert month(after)["zero_wins"] == 0 and month(after)["executions"] == 1  # 抽選の実行は月の記録として残す
+    assert dev_name not in [p["name"] for p in people["members"]]
+    assert people["executions"][0]["executed_by"] == "—" and people["zero_wins"] == []
+    assert dev_name not in str(people)

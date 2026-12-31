@@ -8,7 +8,7 @@ depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: 820a0b1bb0bc
+sync_hash: 71205f119ca8
 dependency_hashes:
   requirements/index.md: 3982d450ca5e
 ---
@@ -413,7 +413,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 
 - 1回の API の呼び出しが1行。IP アドレス・端末の情報・トークン・リクエストの中身は保存しない。死活確認 (`/health`)・HEAD・OPTIONS と、どの API にも当たらないアクセスは記録しない
 - 書き込みはレスポンスを返した後に、バックエンドのスレッドが10秒ごとにまとめて行う（`backend/src/core/perf.py`）
-- 環境変数 `PERF_EXCLUDE_USER_IDS`（users.id のカンマ区切り）に入れた利用者の操作は保存しない。開発者自身の操作を数字に混ぜないため
+- 環境変数 `PERF_EXCLUDE_USER_IDS`（users.id のカンマ区切り）に入れた利用者の操作は保存しない。この利用者は、利用状況の画面の人数・投票・名前などすべての数字からも除く（開発者自身）
 - 90日を過ぎた行は、書き込みのついでに1時間に1回物理削除する。`is_deleted` は持たない
 - 代表だけが読める。読むときは、見ている代表自身の操作を除く
 

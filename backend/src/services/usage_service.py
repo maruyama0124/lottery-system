@@ -16,10 +16,10 @@ class UsageService:
         self.repo = UsageRepository(db)
 
     def metrics(self) -> UsageMetrics:
-        return UsageMetrics.model_validate(self.repo.metrics())
+        return UsageMetrics.model_validate(self.repo.metrics(sorted(perf.excluded_users())))
 
     def people(self) -> UsagePeople:
-        return UsagePeople.model_validate(self.repo.people())
+        return UsagePeople.model_validate(self.repo.people(sorted(perf.excluded_users())))
 
     def server_load(self, days: int = 7, viewer_id: str | None = None) -> ServerLoad:
         """直近 days 日の操作の記録。viewer_id (画面を見ている代表) 自身の操作は除く"""
@@ -32,13 +32,14 @@ class UsageService:
             error = "Render の数字を読めませんでした"
         # 書き込み待ちの記録も含めて見せる
         perf.flush(self.repo.db)
-        load = self.repo.server_load(days, viewer_id)
+        excluded = perf.excluded_users()
+        load = self.repo.server_load(days, viewer_id, sorted(excluded))
         recent = load["recent"]
         params = [r.pop("path_params") or {} for r in recent]
         found = self.repo.targets(
             sorted({p["pm_id"] for p in params if "pm_id" in p}),
             sorted({p["practice_id"] for p in params if "practice_id" in p}),
-            sorted({p["user_id"] for p in params if "user_id" in p}),
+            sorted({p["user_id"] for p in params if "user_id" in p} - excluded),
         )
         rows = [RecentRequest(**r, path=display_path(r["route"], p, found)) for r, p in zip(recent, params)]
         return ServerLoad(days=days, since=load["since"], memory_mb=perf.memory_mb(), routes=load["routes"],
