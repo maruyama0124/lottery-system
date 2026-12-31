@@ -369,6 +369,8 @@ class ApiRequestLog(Base, TimestampMixin):
     db_ms: Mapped[Decimal] = mapped_column(Numeric(9, 1), nullable=False)
     db_count: Mapped[int] = mapped_column(Integer, nullable=False)
     cpu_ms: Mapped[Decimal] = mapped_column(Numeric(9, 1), nullable=False)
+    # パスの中の ID (例: {"pm_id": "pmn_..."})。画面ではどの月・どの練習日・どの人かに置き換えて出す。ID がない API は null
+    path_params: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     __table_args__ = (
         Index("ix_api_request_logs_requested_at", "requested_at"),

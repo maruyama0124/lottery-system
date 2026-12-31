@@ -131,6 +131,8 @@ class RecentRequest(BaseModel):
     gender: str | None
     method: str
     route: str
+    # route の ID を、どの月・どの練習日・どの人かに置き換えたもの (例: /practice-months/{2027年1月 男子}/participation)
+    path: str
     status: int
     total_ms: float
     db_ms: float

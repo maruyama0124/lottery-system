@@ -7,45 +7,10 @@ import type { RecentRequest, RouteLoad, ServerLoad } from "@/types/api";
 const BAR = "#257de0";
 const MB = 1024 * 1024;
 
-const ROUTE_LABEL: Record<string, string> = {
-  "GET /users/me": "ログインの確認（どの画面も最初に行う）",
-  "GET /push/config": "通知の準備（通知の案内・設定を開いたとき）",
-  "POST /users/me/open": "アプリを開いた記録",
-  "GET /practice-months": "月の一覧（ホームと管理画面で共用）",
-  "GET /practice-months/{pm_id}": "月の練習日程（ホームと管理画面で共用）",
-  "GET /practice-months/{pm_id}/votes/me": "ホーム: 自分の投票の読み込み",
-  "PUT /practice-months/{pm_id}/votes/me": "ホーム: 投票の保存",
-  "GET /practice-months/{pm_id}/results/me": "ホーム: 自分の参加日",
-  "GET /practice-months/{pm_id}/participation": "ホーム: 参加表",
-  "PUT /users/me/push-subscription": "通知をオンにする",
-  "POST /users/me/push-subscription/delete": "通知をオフにする",
-  "DELETE /users/me": "退会",
-  "POST /auth/line/login": "LINE でログイン",
-  "POST /auth/apple/login": "Apple でログイン",
-  "POST /auth/line/register": "LINE で新規登録",
-  "POST /auth/apple/register": "Apple で新規登録",
-  "POST /practice-months/batch": "管理 日程: 月の作成",
-  "PUT /practice-months/{pm_id}": "管理 日程: 受付期間の変更",
-  "POST /practices/batch": "管理 日程: 練習日の追加",
-  "GET /practices/suggestions": "管理 日程: 練習日の候補",
-  "DELETE /practices/{practice_id}": "管理 日程: 練習日の削除",
-  "GET /practices/{practice_id}/genders": "管理 日程: 男女の設定の読み込み",
-  "PUT /practices/{practice_id}/genders": "管理 日程: 男女の設定の保存",
-  "GET /practice-months/{pm_id}/vote-summary": "管理 抽選: 投票の集計",
-  "PUT /practice-months/{pm_id}/quotas": "管理 抽選: 参加人数枠の保存",
-  "POST /practice-months/{pm_id}/lottery": "管理 抽選: 抽選の実行",
-  "GET /practice-months/{pm_id}/executions": "管理 抽選: 抽選の履歴",
-  "GET /practice-months/{pm_id}/results": "管理 結果: 全員の結果",
-  "PUT /practice-months/{pm_id}/assignments": "管理 結果: 微調整の保存",
-  "POST /practice-months/{pm_id}/publish": "管理 結果: 公開",
-  "GET /users": "管理: メンバー一覧",
-  "PUT /users/{user_id}/role": "管理: 代表の任命",
-  "DELETE /users/{user_id}": "管理: メンバーの削除",
-  "POST /internal/notifications/run": "通知の定期送信（自動）",
-  "GET /usage-metrics": "利用状況: 全体の数字",
-  "GET /usage-metrics/server": "利用状況: サーバーの負荷",
-  "GET /usage-metrics/people": "利用状況: メンバーの数字",
-};
+// API の名前はそのまま出し、パスの ID の部分だけ何の ID かを日本語にする (一覧の集計用)
+const PARAM_LABEL: Record<string, string> = { pm_id: "月", practice_id: "練習日", user_id: "メンバー" };
+const apiName = (r: { method: string; route: string }) =>
+  `${r.method} ${r.route.replace(/\{(\w+)\}/g, (_, k: string) => `{${PARAM_LABEL[k] ?? k}}`)}`;
 
 const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)}秒` : `${Math.round(v)}ms`);
 
@@ -110,7 +75,7 @@ export function ServerLoadSection({ data, days, onDaysChange }: {
         </Card>
       ) : null}
 
-      <Card title={`操作ごとの処理時間（${period(data)}）`}>
+      <Card title={`API ごとの処理時間（${period(data)}）`}>
         <RouteTable routes={data.routes} />
       </Card>
 
@@ -122,16 +87,15 @@ export function ServerLoadSection({ data, days, onDaysChange }: {
 }
 
 const GENDER = { male: "男子", female: "女子" } as const;
-const who = (r: RecentRequest) => (r.name ? `${r.name}（${r.gender ? GENDER[r.gender] : ""}${r.grade}年）` : "ログイン前");
-const label = (r: { method: string; route: string }) => ROUTE_LABEL[`${r.method} ${r.route}`] ?? "その他";
+const who = (r: RecentRequest) => (r.name ? `${r.name}（${r.gender ? GENDER[r.gender] : ""}${r.grade}年）` : r.route.startsWith("/internal/") ? "自動" : "ログイン前");
 
 function RecentTable({ rows }: { rows: RecentRequest[] }) {
   const [person, setPerson] = useState("all");
   const [op, setOp] = useState("all");
   const [slowOnly, setSlowOnly] = useState(false);
   const people = useMemo(() => Array.from(new Set(rows.map(who))).sort((a, b) => a.localeCompare(b, "ja")), [rows]);
-  const ops = useMemo(() => Array.from(new Set(rows.map(label))).sort((a, b) => a.localeCompare(b, "ja")), [rows]);
-  const shown = rows.filter((r) => (person === "all" || who(r) === person) && (op === "all" || label(r) === op)
+  const ops = useMemo(() => Array.from(new Set(rows.map(apiName))).sort(), [rows]);
+  const shown = rows.filter((r) => (person === "all" || who(r) === person) && (op === "all" || apiName(r) === op)
     && (!slowOnly || r.total_ms >= 1000)).slice(0, 300);
   if (!rows.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
   return (
@@ -142,7 +106,7 @@ function RecentTable({ rows }: { rows: RecentRequest[] }) {
           {people.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
         <select value={op} onChange={(e) => setOp(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
-          <option value="all">すべての操作</option>
+          <option value="all">すべての API</option>
           {ops.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
         <label className="inline-flex items-center gap-1.5 text-gray-700">
@@ -154,7 +118,7 @@ function RecentTable({ rows }: { rows: RecentRequest[] }) {
         <table className="w-full text-sm tabular-nums">
           <thead className="sticky top-0 bg-white">
             <tr className="border-b border-gray-200 text-xs text-gray-500">
-              {["日時", "誰が", "画面・操作", "かかった時間", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "結果"].map((h, i) => (
+              {["日時", "誰が", "API", "かかった時間", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "結果"].map((h, i) => (
                 <th key={h} className={`whitespace-nowrap px-3 py-2 font-semibold ${i < 3 ? "text-left" : "text-right"}`}>{h}</th>
               ))}
             </tr>
@@ -164,7 +128,7 @@ function RecentTable({ rows }: { rows: RecentRequest[] }) {
               <tr key={i} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="whitespace-nowrap px-3 py-1.5 text-gray-700">{new Date(r.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-gray-900">{who(r)}</td>
-                <td className="whitespace-nowrap px-3 py-1.5 text-gray-900">{label(r)}</td>
+                <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-gray-900">{r.method} {r.path}</td>
                 <td className={`px-3 py-1.5 text-right ${r.total_ms >= 1000 ? "font-bold text-red-600" : "text-gray-700"}`}>{ms(r.total_ms)}</td>
                 <Num v={ms(r.db_ms)} />
                 <Num v={`${r.db_count}回`} />
@@ -187,7 +151,7 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
       <table className="w-full text-sm tabular-nums">
         <thead>
           <tr className="border-b border-gray-200 text-xs text-gray-500">
-            {["画面・操作", "回数", "ふだんの時間", "", "遅いとき", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "エラー"].map((h, i) => (
+            {["API", "回数", "ふだんの時間", "", "遅いとき", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "エラー"].map((h, i) => (
               <th key={i} className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 || i === 3 ? "text-left" : "text-right"}`}>{h}</th>
             ))}
           </tr>
@@ -198,7 +162,7 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
             return (
               <tr key={key} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="px-3 py-2">
-                  <span className="text-gray-900" title={key}>{ROUTE_LABEL[key] ?? "その他"}</span>
+                  <span className="whitespace-nowrap font-mono text-xs text-gray-900">{apiName(r)}</span>
                 </td>
                 <Num v={r.count.toLocaleString()} />
                 <Num v={ms(r.total_ms_median)} />

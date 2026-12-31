@@ -6,6 +6,7 @@ IP やトークンは持たない。
 RETENTION_DAYS を過ぎた行は、保存のついでに1時間に1回消す。
 CPU 時間はプロセス全体の差分なので、同時に処理しているリクエストがあると少し混ざる。
 """
+import json
 import logging
 import os
 import threading
@@ -65,7 +66,7 @@ def start() -> tuple[_Current, object, float, float, datetime]:
 
 
 def finish(token: tuple[_Current, object, float, float, datetime], method: str, route: str, status: int,
-           user_id: str | None = None) -> None:
+           user_id: str | None = None, path_params: dict[str, str] | None = None) -> None:
     cur, ctx_token, wall0, cpu0, at = token
     _current.reset(ctx_token)
     if user_id and user_id in _excluded_users():
@@ -74,6 +75,7 @@ def finish(token: tuple[_Current, object, float, float, datetime], method: str, 
         "id": generate_id("arl"), "user_id": user_id, "method": method, "path": route, "at": at, "status": status,
         "total_ms": round((time.perf_counter() - wall0) * 1000, 1), "db_ms": round(cur.db_ms, 1),
         "db_count": cur.db_count, "cpu_ms": round((time.process_time() - cpu0) * 1000, 1),
+        "path_params": json.dumps(path_params) if path_params else None,
     }
     with _lock:
         _pending.append(record)
@@ -86,8 +88,9 @@ ON CONFLICT (method, path) DO NOTHING
 
 # 操作の ID は api_operations から引く。利用者がいなければ (テスト用の DB を空にした後など) null にする
 _INSERT_LOG = text("""
-INSERT INTO api_request_logs (id, user_id, operation_id, requested_at, status, total_ms, db_ms, db_count, cpu_ms)
-SELECT :id, (SELECT u.id FROM users u WHERE u.id = :user_id), o.id, :at, :status, :total_ms, :db_ms, :db_count, :cpu_ms
+INSERT INTO api_request_logs (id, user_id, operation_id, requested_at, status, total_ms, db_ms, db_count, cpu_ms, path_params)
+SELECT :id, (SELECT u.id FROM users u WHERE u.id = :user_id), o.id, :at, :status, :total_ms, :db_ms, :db_count, :cpu_ms,
+  CAST(:path_params AS jsonb)
 FROM api_operations o WHERE o.method = :method AND o.path = :path
 """)
 

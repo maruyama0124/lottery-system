@@ -2,15 +2,15 @@
 hide:
 - navigation
 doc_type: database-design
-version: 1.15.1
+version: 1.16.0
 last_updated: '2026-12-30'
 depends_on:
 - requirements/index.md
 derived_by:
 - api-design/index.md
-sync_hash: bf7f9627d150
+sync_hash: 820a0b1bb0bc
 dependency_hashes:
-  requirements/index.md: 45e13b1b7c15
+  requirements/index.md: 7848ad6bf37f
 ---
 
 # DB設計書 — サークル練習参加抽選システム
@@ -167,6 +167,7 @@ erDiagram
         numeric db_ms
         int db_count
         numeric cpu_ms
+        jsonb path_params "パスの中の ID"
     }
 ```
 
@@ -405,6 +406,7 @@ D-064の移行 `c8d4e2a6b913` はcapacityのNULLと0を許可し、未固定・�
 | db_ms | numeric(9,1) | NOT NULL | そのうち DB を待った時間 (ms) |
 | db_count | integer | NOT NULL | DB への問い合わせの回数 |
 | cpu_ms | numeric(9,1) | NOT NULL | サーバーの CPU 時間 (ms)。プロセス全体の差分なので、同時に処理した操作の分が少し混ざる |
+| path_params | jsonb | NULL 許容 | パスの中の ID（例: `{"pm_id": "pmn_..."}`）。代表が見る画面では、どの月・どの練習日・どの人かに置き換えて出し、ID そのものは返さない。ID のない API は NULL |
 | created_at / updated_at | timestamptz | NOT NULL | — |
 
 インデックス: `(requested_at)`, `(user_id, requested_at)`

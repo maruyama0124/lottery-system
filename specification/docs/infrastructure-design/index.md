@@ -2,14 +2,14 @@
 hide:
 - navigation
 doc_type: infrastructure-design
-version: 0.2.0
+version: 0.3.0
 last_updated: '2026-12-30'
 depends_on:
 - requirements/index.md
 derived_by: []
-sync_hash: 86da51e36db4
+sync_hash: ac5470b0c415
 dependency_hashes:
-  requirements/index.md: 45e13b1b7c15
+  requirements/index.md: 7848ad6bf37f
 ---
 
 # インフラ設計書
@@ -24,7 +24,7 @@ flowchart LR
   U["利用者（日本）"] --> V["Next.js（Vercel・関数は東京）"]
   V -->|"/api/ の中継"| R["FastAPI（Fly.io・東京）"]
   R -->|"東京どうし"| S["PostgreSQL（Supabase・東京）"]
-  G["GitHub Actions（毎時）"] -->|"通知の定期実行"| R
+  G["Fly.io の定期実行（1時間ごと）"] -->|"通知の定期実行"| R
   R --> P["APNs / Web Push"]
 ```
 
@@ -36,13 +36,14 @@ flowchart LR
   - 料金は Machine の大きさと動かした時間で決まり、回数や CPU 時間の上限はない。カードを登録すると毎月 $5 分の利用枠があり、その範囲に収まる見込み
 - 移行前のバックエンド: Render の Web Service（CPU 0.5・メモリ 512MB・常時起動、月 $7）。シンガポール。切り戻しに備えて 2027年1月上旬まで残し、その後停止する
 - DB: Supabase の Postgres 17。東京
-- 定期実行: GitHub Actions の schedule（毎時5分）。実測では6〜9時間おきにしか動いていない（2026年12月28〜30日）
+- 定期実行: Fly.io の定期実行の Machine（`notify-cron`、curl だけのイメージ、256MB）が1時間ごとに起動し、`POST /api/v1/internal/notifications/run` を呼んで止まる (D-094)。1時間のうちのどこで動くかは Fly.io が決めるため、受付開始（8:00）と締切当日（15:00）の通知は最大1時間ほど遅れる
+  - 移行前は GitHub Actions の schedule（毎時5分）だったが、実測では6〜9時間おきにしか動いていなかった（2026年12月28〜30日）。GitHub Actions は手動で動かす予備として残す
 
 ## 3. ネットワーク設計
 
 - 画面（Vercel の関数）・バックエンド（Fly.io）・DB（Supabase）をすべて東京に置く
 - 移行前は、バックエンド（シンガポール）と DB（東京）が離れていて、問い合わせ1回に約70ms かかっていた。代表の全結果の取得は、問い合わせ7回と接続の確認（pool_pre_ping）1回で、中央値 577ms だった。Render には日本のリージョンがないため、移行先を比べた（8章）
-- バックエンドの URL は https://lottery-system-api.fly.dev。Vercel の環境変数 `API_URL` と、GitHub Actions の Secrets の `NOTIFICATIONS_API_URL` がこれを指す
+- バックエンドの URL は https://lottery-system-api.fly.dev。Vercel の環境変数 `API_URL` と、定期実行の Machine と GitHub Actions（予備）の `NOTIFICATIONS_API_URL` がこれを指す
 
 ## 4. セキュリティ設計
 
@@ -57,6 +58,13 @@ flowchart LR
 
 - フロントエンド: `main` への push で Vercel が自動でデプロイする
 - バックエンド: `backend/` で `fly deploy --ha=false` を実行してデプロイする（1台だけ動かす）。push では自動でデプロイされない。起動時に `alembic upgrade head` を実行する
+- 通知の定期実行の Machine は、アプリのイメージを使わないため、デプロイで作り直す必要はない。作り直すときは次のコマンドで作る。合言葉 `CRON_SECRET` は fly secrets のものが環境変数として入る
+
+```
+fly machine run curlimages/curl:8.11.1 --app lottery-system-api --name notify-cron --region nrt \
+  --schedule hourly --restart no --vm-size shared-cpu-1x --vm-memory 256 \
+  -- sh -c 'curl --fail-with-body -sS --max-time 120 -X POST -H "Authorization: Bearer $CRON_SECRET" https://lottery-system-api.fly.dev/api/v1/internal/notifications/run'
+```
 
 ## 8. コスト見積もり
 

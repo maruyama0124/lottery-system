@@ -115,6 +115,9 @@ def test_server_load_records_each_api_without_ids(client, make_user, monkeypatch
     me_rows = [r for r in body["recent"] if r["route"] == "/users/me"]
     assert me_rows and me_rows[0]["name"].startswith("テスト") and me_rows[0]["grade"] == 2
     assert body["recent"][0]["at"] >= body["recent"][-1]["at"]  # 新しい順
+    pm_rows = [r for r in body["recent"] if r["route"] == "/practice-months/{pm_id}"]
+    assert pm_rows and pm_rows[0]["path"] == "/practice-months/{不明な月}"  # ない月の ID は出さない
+    assert me_rows[0]["path"] == "/users/me"
 
 
 def test_request_logs_are_saved_normalized_and_old_rows_deleted(client, db_session, make_user, monkeypatch) -> None:
@@ -222,3 +225,26 @@ def test_excluded_users_are_not_recorded(client, db_session, make_user, monkeypa
     client.get("/api/v1/users/me", headers=auth_header(member))
     assert perf.flush(db_session) == 1
     assert db_session.execute(text("SELECT user_id FROM api_request_logs")).scalars().all() == [member_id]
+
+
+def test_path_ids_are_saved_and_shown_as_month_practice_and_member(client, db_session, make_user) -> None:
+    from datetime import date
+
+    from sqlalchemy import text
+
+    from src.core import perf
+    from src.services.usage_service import display_path
+    perf.reset()
+    _rep, rep = make_user(role="representative")
+    target_id, _ = make_user()
+    client.get("/api/v1/practice-months/pmn_x/participation", headers=auth_header(rep))
+    perf.flush(db_session)
+    saved = db_session.execute(text("SELECT path_params FROM api_request_logs")).scalar_one()
+    assert saved == {"pm_id": "pmn_x"}
+
+    found = {"months": {"pmn_1": ("2027-01", "male")}, "practices": {"prc_1": date(2027, 1, 12)},
+             "users": {target_id: "テスト 太郎2"}}
+    assert display_path("/practice-months/{pm_id}/results", {"pm_id": "pmn_1"}, found) == "/practice-months/{2027年1月 男子}/results"
+    assert display_path("/practices/{practice_id}/genders", {"practice_id": "prc_1"}, found) == "/practices/{1月12日の練習}/genders"
+    assert display_path("/users/{user_id}/role", {"user_id": target_id}, found) == "/users/{テスト 太郎2}/role"
+    assert display_path("/practice-months/{pm_id}", {}, found) == "/practice-months/{月}"  # ID を記録する前の行

@@ -122,7 +122,8 @@ class PerfMiddleware:
             # アプリの API に当たらないアクセス (ボットなど) は数えない
             route = getattr(scope.get("route"), "path", None)
             if route:
-                perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code, _user_id(scope))
+                perf.finish(token, scope["method"], route.removeprefix(API_PREFIX), status_code, _user_id(scope),
+                            scope.get("path_params") or None)
 
 
 app = create_app()

@@ -58,6 +58,16 @@ def test_engine():
         with engine.begin() as connection:
             with Operations.context(MigrationContext.configure(connection)):
                 add_open_mode_columns()
+    if inspect(engine).has_table("api_request_logs") and not any(
+        c["name"] == "path_params" for c in inspect(engine).get_columns("api_request_logs")
+    ):
+        # 操作の記録の表は create_all が作るので、後から足した列だけを適用する
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from migrations.versions.c2f7a8e5d913_add_path_params_to_api_request_logs import upgrade as add_path_params
+        with engine.begin() as connection:
+            with Operations.context(MigrationContext.configure(connection)):
+                add_path_params()
     yield engine
     engine.dispose()
 

@@ -1,7 +1,7 @@
-# 通知の定期実行 (D-086)
-# 1時間ごとにバックエンドを呼び、送る時刻を過ぎた「投票受付開始」「締切当日」の通知を送る。
-# 何時に送るかはバックエンドが日本時間で判定する（受付開始日の 8:00、締切日の 15:00）。
-# GitHub の定期実行は数分〜数十分遅れることがあるが、送る時刻を過ぎていれば次の実行で送るため取りこぼさない。
+# 通知の定期実行の予備 (D-086 / D-094)
+# 定期実行は Fly.io の定期実行の Machine (notify-cron、1時間ごと) が行う (インフラ設計書 7章)。
+# GitHub の schedule は数時間おきにしか動かなかったため外し、手動で動かすためだけに残す。
+# Actions の画面の「Run workflow」から動かすと、送る時刻を過ぎた受付開始・締切当日の通知を送る。
 #
 # リポジトリの Settings → Secrets and variables → Actions に次の2つを登録する:
 #   NOTIFICATIONS_API_URL  … バックエンドの URL（例: https://lottery-system-api.fly.dev）。末尾の / は付けない
@@ -9,9 +9,7 @@
 name: notifications
 
 on:
-  schedule:
-    - cron: "5 * * * *"  # 毎時 5 分 (UTC)
-  workflow_dispatch: {}   # Actions の画面から手動でも実行できる
+  workflow_dispatch: {}
 
 permissions: {}
 
@@ -33,7 +31,6 @@ jobs:
             echo "NOTIFICATIONS_API_URL または CRON_SECRET が未設定のため、何もしない"
             exit 0
           fi
-          # Render の無料枠は止まっていると起動に1分ほどかかるため、待ち時間を長めにして2回まで再試行する
           curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --retry-delay 30 \
             --max-time 180 -X POST -H "Authorization: Bearer ${CRON_SECRET}" \
             "${API_URL}/api/v1/internal/notifications/run"

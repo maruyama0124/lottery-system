@@ -33,5 +33,39 @@ class UsageService:
         # 書き込み待ちの記録も含めて見せる
         perf.flush(self.repo.db)
         load = self.repo.server_load(days, viewer_id)
+        recent = load["recent"]
+        params = [r.pop("path_params") or {} for r in recent]
+        found = self.repo.targets(
+            sorted({p["pm_id"] for p in params if "pm_id" in p}),
+            sorted({p["practice_id"] for p in params if "practice_id" in p}),
+            sorted({p["user_id"] for p in params if "user_id" in p}),
+        )
+        rows = [RecentRequest(**r, path=display_path(r["route"], p, found)) for r, p in zip(recent, params)]
         return ServerLoad(days=days, since=load["since"], memory_mb=perf.memory_mb(), routes=load["routes"],
-                          recent=[RecentRequest(**r) for r in load["recent"]], render=render, render_error=error)
+                          recent=rows, render=render, render_error=error)
+
+
+GENDER_LABEL = {"male": "男子", "female": "女子"}
+
+
+def display_path(route: str, params: dict[str, str], found: dict[str, dict]) -> str:
+    """パスの ID を、どの月・どの練習日・どの人かに置き換える。消えた行は「不明な月」などとし、ID を記録する前の行は「月」などの種類だけを出す"""
+    def month(pm_id: str) -> str:
+        if pm_id not in found["months"]:
+            return "不明な月"
+        year_month, gender = found["months"][pm_id]
+        y, m = year_month.split("-")
+        return f"{y}年{int(m)}月 {GENDER_LABEL.get(gender, gender)}"
+
+    def practice(practice_id: str) -> str:
+        d = found["practices"].get(practice_id)
+        return f"{d.month}月{d.day}日の練習" if d else "不明な練習日"
+
+    resolve = {"pm_id": month, "practice_id": practice, "user_id": lambda u: found["users"].get(u, "不明なメンバー")}
+    # ID を記録する前の行は、何の ID かだけを出す
+    kind = {"pm_id": "月", "practice_id": "練習日", "user_id": "メンバー"}
+    path = route
+    for key, to_label in resolve.items():
+        if f"{{{key}}}" in path:
+            path = path.replace(f"{{{key}}}", "{" + (to_label(params[key]) if key in params else kind[key]) + "}")
+    return path

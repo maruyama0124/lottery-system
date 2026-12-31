@@ -332,7 +332,7 @@ export interface RouteLoad {
 
 export interface RecentRequest {
   at: string; name: string | null; grade: number | null; gender: Gender | null;
-  method: string; route: string; status: number; total_ms: number; db_ms: number; db_count: number; cpu_ms: number;
+  method: string; route: string; path: string; status: number; total_ms: number; db_ms: number; db_count: number; cpu_ms: number;
 }
 
 export interface ServerLoad {

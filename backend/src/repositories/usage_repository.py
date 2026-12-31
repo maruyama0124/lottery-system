@@ -147,6 +147,14 @@ class UsageRepository:
     def people(self) -> dict[str, Any]:
         return self.db.execute(USAGE_PEOPLE_SQL).scalar_one()
 
+    def targets(self, month_ids: list[str], practice_ids: list[str], user_ids: list[str]) -> dict[str, dict]:
+        """操作の記録のパスの ID を、月・練習日・名前に引き当てる"""
+        return {
+            "months": {r.id: (r.year_month, r.gender) for r in self.db.execute(TARGET_MONTHS_SQL, {"ids": month_ids})},
+            "practices": {r.id: r.practice_date for r in self.db.execute(TARGET_PRACTICES_SQL, {"ids": practice_ids})},
+            "users": {r.id: r.name for r in self.db.execute(TARGET_USERS_SQL, {"ids": user_ids})},
+        }
+
     def server_load(self, days: int, viewer_id: str | None) -> dict[str, Any]:
         """直近 days 日の操作の記録。viewer_id (画面を見ている代表) 自身の操作は除く"""
         params = {"days": days, "viewer": viewer_id, "limit": RECENT_LIMIT}
@@ -229,7 +237,7 @@ GROUP BY o.method, o.path
 ORDER BY count(*) DESC, o.path
 """)
 SERVER_RECENT_SQL = text(f"""
-SELECT l.requested_at AS at, u.name, u.grade, u.gender, o.method, o.path AS route, l.status,
+SELECT l.requested_at AS at, u.name, u.grade, u.gender, o.method, o.path AS route, l.path_params, l.status,
   l.total_ms::float AS total_ms, l.db_ms::float AS db_ms, l.db_count, l.cpu_ms::float AS cpu_ms
 FROM api_request_logs l
 JOIN api_operations o ON o.id = l.operation_id
@@ -238,3 +246,9 @@ WHERE {_SERVER_WHERE}
 ORDER BY l.requested_at DESC
 LIMIT :limit
 """)
+
+
+# パスの中の ID を、画面に出す名前に置き換えるための引き当て
+TARGET_MONTHS_SQL = text("SELECT id, year_month, gender FROM practice_months WHERE id = ANY(:ids)")
+TARGET_PRACTICES_SQL = text("SELECT id, practice_date FROM practices WHERE id = ANY(:ids)")
+TARGET_USERS_SQL = text("SELECT id, name FROM users WHERE id = ANY(:ids)")

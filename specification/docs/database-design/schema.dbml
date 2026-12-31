@@ -1,5 +1,5 @@
 // サークル練習参加抽選システム — DBML スキーマ
-// version: 1.15.1 (database-design/index.md と同期)
+// version: 1.16.0 (database-design/index.md と同期)
 // default は SQLAlchemy モデル側の既定値を含む。DB の列にも DEFAULT があるのは
 // created_at / updated_at (now())、users.is_observer、users.is_approved、practices.is_assignment_locked、
 // assignments.publish_state だけである (index.md §1)
@@ -214,6 +214,7 @@ Table api_request_logs {
   db_ms "numeric(9,1)" [not null]
   db_count integer [not null]
   cpu_ms "numeric(9,1)" [not null]
+  path_params jsonb [null, note: 'パスの中の ID (例: {"pm_id": "pmn_..."})。画面では月・練習日・名前に置き換える']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
