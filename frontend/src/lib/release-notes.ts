@@ -15,6 +15,10 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-095", category: "表示", title: "ホームのアプリ化の案内を削除",
+    changes: ["ホームに表示していた「クエーさんをiOS/Androidアプリのように使う方法」の案内を表示しないようにしました。"],
+  },
+  {
     id: "D-092", category: "抽選", title: "締切後の管理ホームに抽選への案内を表示",
     changes: ["投票の締切を過ぎると、管理ホームの進行状況が抽選に進み、抽選画面へのボタンを表示します。"],
   },

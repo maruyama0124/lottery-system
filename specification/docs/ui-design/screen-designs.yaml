@@ -194,9 +194,6 @@ screens:
       refresh-status:
         messages: ["最新の状態を確認中…", "前回取得した情報を表示している旨（再試行）"]
         fetch: "画面を開くたび・月や性別の切り替えごとにサーバーから取得する。端末に保存した結果を先に表示しない (D-076)"
-      home-screen-guide-link:
-        destination: "/help/home-screen"
-        label: "ホーム画面に追加して、もっと便利に"
       notification-prompt:
         decision: "D-087"
         visibility: "通知に対応した端末で、まだ通知を受け取っておらず拒否もしていない場合。閉じた端末では以後表示しない"

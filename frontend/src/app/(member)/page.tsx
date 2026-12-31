@@ -7,7 +7,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ParticipationTable } from "@/components/member/participation-table";
-import { HomeScreenGuide } from "@/components/member/home-screen-guide";
 import { NotificationPrompt } from "@/components/member/notification-prompt";
 import { Quasar } from "@/components/quasar";
 import { ErrorMessage } from "@/components/ui/error-message";
@@ -156,7 +155,6 @@ export default function MemberPage() {
       <div className="min-h-screen pb-32">
         <Header userName={user.name} isRep={user.role === "representative"} />
         <main className="space-y-5 px-4">
-          <HomeScreenGuide />
           <Card>
             <p className="font-bold text-gray-900">管理者の承認待ちです</p>
             <p className="mt-0.5 text-sm text-gray-500">承認されると、練習日程の確認と投票ができるようになります。</p>
@@ -171,7 +169,6 @@ export default function MemberPage() {
       <Header userName={user.name} isRep={user.role === "representative"} />
 
       <main className="space-y-5 px-4">
-        <HomeScreenGuide />
         <NotificationPrompt />
         {home.refreshing && <p role="status" className="text-sm text-gray-500">最新の状態を確認中…</p>}
         {home.error && (
