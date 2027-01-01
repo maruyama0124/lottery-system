@@ -45,7 +45,7 @@ def record_open(data: OpenModeRequest, user: CurrentUser, db: DbDep) -> Response
 
 @router.post("/internal/notifications/run", status_code=status.HTTP_204_NO_CONTENT)
 def run_scheduled(db: DbDep, authorization: Annotated[str | None, Header()] = None) -> Response:
-    """定期実行 (GitHub Actions) から1時間ごとに呼ぶ。合言葉 (CRON_SECRET) が一致しなければ 401"""
+    """定期実行 (Fly.io の notify-cron) から1時間ごとに呼ぶ。合言葉 (CRON_SECRET) が一致しなければ 401"""
     secret = get_settings().cron_secret
     given = (authorization or "").removeprefix("Bearer ")
     if not secret or not hmac.compare_digest(given.encode(), secret.encode()):

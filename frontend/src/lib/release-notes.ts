@@ -15,6 +15,10 @@ export interface ReleaseNote {
 
 export const releaseNotes: readonly ReleaseNote[] = [
   {
+    id: "D-096", category: "抽選", title: "抽選の警告を名前で表示",
+    changes: ["抽選を実行したあとの警告に、メンバーの ID ではなく名前を表示するようにしました。空席が残った日も「1月12日の練習」のように日付で表示します。"],
+  },
+  {
     id: "D-095", category: "表示", title: "ホームのアプリ化の案内を削除",
     changes: ["ホームに表示していた「クエーさんをiOS/Androidアプリのように使う方法」の案内を表示しないようにしました。"],
   },

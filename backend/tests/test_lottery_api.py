@@ -462,3 +462,32 @@ def test_adjustments_after_publish_are_held_until_republish(client, make_user) -
     assert after == (before - {removed_uid}) | {extra_id}
     assert all(s == "published" for s in rep_participants().values())
     assert removed_uid not in rep_participants()
+
+
+def test_lottery_warnings_show_names_and_dates_instead_of_ids(client, db_session, make_user) -> None:
+    """抽選の警告は ID ではなく名前と練習日で返す。保存済みの警告は ID のまま"""
+    from src.db.models import LotteryExecution, Practice, User
+
+    rep_token, pm, _members = setup_month_with_votes(client, make_user, n_members=1, practices=1)
+    member_id, _ = make_user(gender="male", grade=1)
+    practice = db_session.get(Practice, pm["practices"][0]["id"])
+    name = db_session.get(User, member_id).name
+    warning = f"メンバー {member_id}: 投票した練習日がすべて埋まっており最低1回保証を満たせませんでした"
+    db_session.add(LotteryExecution(
+        id="lot_01HWARNINGTEST00000000000", practice_month_id=pm["id"], executed_by=member_id, random_seed=1,
+        settings_snapshot={"warnings": [warning, f"{practice.id}: 投票者が足りず 2枠 が空席のままです",
+                                        "usr_01HZZZZZZZZZZZZZZZZZZZZZZZ は不明"]},
+        is_active=False,
+    ))
+    db_session.flush()
+
+    res = client.get(f"/api/v1/practice-months/{pm['id']}/executions", headers=auth_header(rep_token))
+    assert res.status_code == 200
+    warnings = next(x for x in res.json() if x["id"] == "lot_01HWARNINGTEST00000000000")["warnings"]
+    d = practice.practice_date
+    assert warnings == [
+        f"メンバー {name}: 投票した練習日がすべて埋まっており最低1回保証を満たせませんでした",
+        f"{d.month}月{d.day}日の練習: 投票者が足りず 2枠 が空席のままです",
+        "usr_01HZZZZZZZZZZZZZZZZZZZZZZZ は不明",
+    ]
+    assert db_session.get(LotteryExecution, "lot_01HWARNINGTEST00000000000").settings_snapshot["warnings"][0] == warning

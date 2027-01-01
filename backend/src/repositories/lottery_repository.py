@@ -11,6 +11,7 @@ from src.db.models import (
     LotteryExecution,
     LotterySettings,
     MonthlyMemberResult,
+    Practice,
     User,
     Vote,
 )
@@ -252,3 +253,11 @@ class LotteryRepository:
             self.db.add(settings)
             self.db.flush()
         return settings
+
+    def labels_for_warnings(self, user_ids: set[str], practice_ids: set[str]) -> tuple[dict[str, str], dict[str, Any]]:
+        """抽選の警告に出る ID を、名前と練習日に引き当てる。退会者・削除済みの日も含める"""
+        names = dict(self.db.execute(select(User.id, User.name).where(User.id.in_(user_ids))).all()) if user_ids else {}
+        dates = dict(
+            self.db.execute(select(Practice.id, Practice.practice_date).where(Practice.id.in_(practice_ids))).all()
+        ) if practice_ids else {}
+        return names, dates

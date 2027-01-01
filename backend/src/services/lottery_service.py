@@ -1,4 +1,5 @@
 """抽選準備・抽選実行・実行履歴を担当するサービス。"""
+import re
 import secrets
 from collections import defaultdict
 import logging
@@ -24,6 +25,9 @@ from src.services.practice_service import PracticeService
 # 枠の提案値: この順に優先して残枠を配る (D-015)
 PRIORITY_GRADES = (3, 2, 1)
 
+
+# 警告文に埋め込まれた利用者・練習日の ID (プレフィックス付き ULID)
+_WARNING_ID = re.compile(r"\b(?:usr|prc)_[0-9A-HJKMNP-TV-Z]{26}\b")
 logger = logging.getLogger(__name__)
 
 
@@ -322,8 +326,25 @@ class LotteryService:
         self.practice_service.get_month_for_rep(rep, pm_id)
         return [self._execution_response(ex) for ex in self.repo.list_executions(pm_id)]
 
-    @staticmethod
-    def _execution_response(execution) -> LotteryExecutionResponse:
+    def _execution_response(self, execution) -> LotteryExecutionResponse:
         res = LotteryExecutionResponse.model_validate(execution)
-        res.warnings = execution.settings_snapshot.get("warnings", [])
+        res.warnings = self._readable_warnings(execution.settings_snapshot.get("warnings", []))
         return res
+
+    def _readable_warnings(self, warnings: list[str]) -> list[str]:
+        """抽選エンジンは DB を知らないため警告を ID で書く。画面に返す直前に名前と練習日へ置き換える。
+        保存済みの警告は ID のまま残し、過去の実行も返すたびに置き換える"""
+        ids = {m.group(0) for w in warnings for m in _WARNING_ID.finditer(w)}
+        names, dates = self.repo.labels_for_warnings(
+            {i for i in ids if i.startswith("usr_")}, {i for i in ids if i.startswith("prc_")}
+        )
+
+        def label(m: re.Match[str]) -> str:
+            i = m.group(0)
+            if i in names:
+                return names[i]
+            if i in dates:
+                return f"{dates[i].month}月{dates[i].day}日の練習"
+            return i
+
+        return [_WARNING_ID.sub(label, w) for w in warnings]
