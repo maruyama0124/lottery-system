@@ -33,16 +33,34 @@ ROUTES = {
 }
 
 
-@pytest.mark.parametrize('module', ROUTES)
+# D-097: Swagger の見出しは日本語。定期実行の API だけは通知のモジュールにあっても別の見出しに置く
+TAGS = {
+    "health": "定期実行・ヘルスチェック", "auth": "認証", "users": "自分・名簿",
+    "practice_months": "日程 (月と練習日)", "votes": "投票", "lottery": "抽選",
+    "notifications": "通知", "results": "結果と公開", "usage": "利用状況 (代表)",
+}
+TAG_OVERRIDES = {("POST", "/internal/notifications/run"): "定期実行・ヘルスチェック"}
+
+
+@pytest.mark.parametrize("module", ROUTES)
 def test_endpoints_live_in_expected_modules_with_matching_tags(module):
     router = import_module(f'src.api.{module}').router
     routes = [route for route in router.routes if isinstance(route, APIRoute)]
     assert all(route.endpoint.__module__ == f'src.api.{module}' for route in routes)
     assert {(method, route.path.removeprefix('/api/v1'))
         for route in routes for method in route.methods} == ROUTES[module]
-    expected_tag = 'practice-months' if module == 'practice_months' else module
     for route in routes:
-        assert route.tags == [expected_tag]
+        key = (next(iter(route.methods)), route.path)
+        assert route.tags == [TAG_OVERRIDES.get(key, TAGS[module])]
+        assert route.summary, f"summary がない: {key}"
+
+
+def test_swagger_tags_are_listed_in_display_order():
+    spec = create_app().openapi()
+    listed = [t["name"] for t in spec["tags"]]
+    used = {tag for ops in spec["paths"].values() for op in ops.values() for tag in op["tags"]}
+    assert used == set(listed)
+    assert len(listed) == len(set(listed))
 
 
 def test_router_registration_has_no_missing_or_duplicate_endpoints():

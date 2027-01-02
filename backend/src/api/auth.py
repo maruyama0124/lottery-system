@@ -19,30 +19,30 @@ from src.schemas.auth import (
 )
 from src.services.auth_service import AuthService
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["認証"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 
 
-@router.post("/line/login", response_model=LineLoginResponse)
+@router.post("/line/login", summary="LINE でログイン", response_model=LineLoginResponse)
 def line_login(data: LineLoginRequest, db: DbDep) -> LineLoginResponse:
     """LIFF の ID トークンでログインする (D-021)。未登録なら registered=False を返す"""
     return AuthService(db).line_login(data.id_token)
 
 
-@router.post("/line/register", status_code=status.HTTP_201_CREATED, response_model=TokenResponse)
+@router.post("/line/register", summary="LINE で初回登録", status_code=status.HTTP_201_CREATED, response_model=TokenResponse)
 def line_register(data: LineRegisterRequest, db: DbDep) -> TokenResponse:
     """初回登録 (D-021)。本名・学年・性別を受け取り、そのままログイン状態にする"""
     return AuthService(db).line_register(data)
 
 
-@router.post("/apple/login", response_model=LineLoginResponse)
+@router.post("/apple/login", summary="Apple でログイン", response_model=LineLoginResponse)
 def apple_login(data: AppleLoginRequest, db: DbDep) -> LineLoginResponse:
     """Apple の ID トークンでログインする (D-078)。未登録なら registered=False を返す"""
     return AuthService(db).apple_login(data.id_token, data.nonce)
 
 
-@router.post("/apple/register", status_code=status.HTTP_201_CREATED, response_model=TokenResponse)
+@router.post("/apple/register", summary="Apple で初回登録", status_code=status.HTTP_201_CREATED, response_model=TokenResponse)
 def apple_register(data: AppleRegisterRequest, db: DbDep) -> TokenResponse:
     """Apple での初回登録 (D-078)。項目は LINE と同じ"""
     return AuthService(db).apple_register(data)

@@ -35,6 +35,11 @@ def create_app() -> FastAPI:
         version="1.0.0",
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
+        # Swagger の見出しの並び順。各 Router の tags と名前をそろえる
+        openapi_tags=[{"name": name} for name in (
+            "認証", "自分・名簿", "日程 (月と練習日)", "投票", "抽選", "結果と公開",
+            "通知", "利用状況 (代表)", "定期実行・ヘルスチェック",
+        )],
         lifespan=lifespan,
     )
 

@@ -22,7 +22,7 @@ from src.schemas.practices import (
 )
 from src.services.practice_service import PracticeService
 
-router = APIRouter(tags=["practice-months"])
+router = APIRouter(tags=["日程 (月と練習日)"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 
@@ -42,7 +42,7 @@ def _detail(db: Session, pm: PracticeMonth) -> PracticeMonthDetailResponse:
 # ---------- 月別練習 ----------
 
 
-@router.post("/practice-months/batch", status_code=status.HTTP_201_CREATED,
+@router.post("/practice-months/batch", summary="月の作成 (代表・男女まとめて)", status_code=status.HTTP_201_CREATED,
              response_model=list[PracticeMonthDetailResponse])
 def create_practice_months(data: PracticeMonthBatchCreateRequest, rep: Representative, db: DbDep) -> list[PracticeMonthDetailResponse]:
     try:
@@ -55,7 +55,7 @@ def create_practice_months(data: PracticeMonthBatchCreateRequest, rep: Represent
         raise
 
 
-@router.get("/practice-months", response_model=list[PracticeMonthResponse])
+@router.get("/practice-months", summary="月の一覧", response_model=list[PracticeMonthResponse])
 def list_practice_months(
     user: ApprovedUser,
     db: DbDep,
@@ -67,13 +67,13 @@ def list_practice_months(
     return [PracticeMonthResponse.model_validate(pm) for pm in months]
 
 
-@router.get("/practice-months/{pm_id}", response_model=PracticeMonthDetailResponse)
+@router.get("/practice-months/{pm_id}", summary="月の詳細 (練習日と投票数)", response_model=PracticeMonthDetailResponse)
 def get_practice_month(pm_id: str, user: ApprovedUser, db: DbDep) -> PracticeMonthDetailResponse:
     pm = PracticeService(db).get_month_for(user, pm_id)
     return _detail(db, pm)
 
 
-@router.put("/practice-months/{pm_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/practice-months/{pm_id}", summary="受付期間の変更 (代表)", status_code=status.HTTP_204_NO_CONTENT)
 def update_practice_month(
     pm_id: str, data: PracticeMonthUpdateRequest, rep: Representative, db: DbDep
 ) -> Response:
@@ -84,7 +84,7 @@ def update_practice_month(
 # ---------- 練習日 ----------
 
 
-@router.post("/practices/batch", status_code=status.HTTP_201_CREATED,
+@router.post("/practices/batch", summary="練習日の追加 (代表・男女まとめて)", status_code=status.HTTP_201_CREATED,
              response_model=list[PracticeCreatedResponse])
 def add_practices(data: PracticeBatchCreateRequest, rep: Representative, db: DbDep) -> list[PracticeCreatedResponse]:
     try:
@@ -97,7 +97,7 @@ def add_practices(data: PracticeBatchCreateRequest, rep: Representative, db: DbD
         raise
 
 
-@router.get("/practices/suggestions", response_model=list[PracticeSuggestion])
+@router.get("/practices/suggestions", summary="練習日の入力候補 (代表)", response_model=list[PracticeSuggestion])
 def list_practice_suggestions(rep: Representative, db: DbDep,
     gender: Annotated[str | None, Query(pattern=r"^(male|female)$")] = None,
 ) -> list[PracticeSuggestion]:
@@ -115,12 +115,12 @@ def list_practice_suggestions(rep: Representative, db: DbDep,
     ]
 
 
-@router.get("/practices/{practice_id}/genders", response_model=PracticeGenderEditResponse)
+@router.get("/practices/{practice_id}/genders", summary="練習日の編集内容の取得 (代表)", response_model=PracticeGenderEditResponse)
 def get_practice_gender_edit(practice_id: str, rep: Representative, db: DbDep) -> PracticeGenderEditResponse:
     return PracticeService(db).get_practice_gender_edit(rep, practice_id)
 
 
-@router.put("/practices/{practice_id}/genders", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/practices/{practice_id}/genders", summary="練習日の編集の保存 (代表)", status_code=status.HTTP_204_NO_CONTENT)
 def update_practice_genders(practice_id: str, data: PracticeGenderUpdateRequest, rep: Representative, db: DbDep) -> Response:
     try:
         PracticeService(db).update_practice_genders(rep, practice_id, data)
@@ -131,7 +131,7 @@ def update_practice_genders(practice_id: str, data: PracticeGenderUpdateRequest,
         raise
 
 
-@router.delete("/practices/{practice_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/practices/{practice_id}", summary="練習日の削除 (代表)", status_code=status.HTTP_204_NO_CONTENT)
 def delete_practice(
     practice_id: str,
     rep: Representative,

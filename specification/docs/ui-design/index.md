@@ -10,7 +10,7 @@ depends_on:
 derived_by: []
 sync_hash: 98a920282e79
 dependency_hashes:
-  requirements/index.md: 41e3b0196c98
+  requirements/index.md: 484d0bc962c4
   api-design/index.md: 734206f90ccb
 ---
 
