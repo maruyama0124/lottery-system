@@ -3,6 +3,8 @@
 .PHONY: help up down logs test front-check docs-check docs-hash check deploy
 
 BACKEND = docker compose -f backend/docker-compose.yaml
+# PATH に fly がなければ、インストーラーの置き場所を使う
+FLY = $(shell command -v fly || echo $(HOME)/.fly/bin/fly)
 DOCS = docker compose -f specification/docker-compose.yaml run --rm mkdocs
 
 help: ## 使えるコマンドの一覧
@@ -33,4 +35,4 @@ docs-hash: ## 設計書の同期ハッシュを更新
 check: test front-check docs-check ## コミット前の確認をまとめて実行
 
 deploy: ## バックエンドを Fly.io にデプロイ
-	cd backend && fly deploy --ha=false
+	cd backend && $(FLY) deploy --ha=false
