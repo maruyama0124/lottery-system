@@ -97,6 +97,11 @@ class RouteLoad(BaseModel):
     route: str
     count: int
     errors: int
+    # 誰が呼んだか (役割は今の users.role)。auto は定期実行、anonymous はログイン前
+    member_count: int
+    representative_count: int
+    auto_count: int
+    anonymous_count: int
     total_ms_median: float
     total_ms_p95: float
     db_ms_median: float
@@ -129,6 +134,7 @@ class RecentRequest(BaseModel):
     name: str | None  # ログイン前の操作や、退会して消えた人は None
     grade: int | None
     gender: str | None
+    role: str | None  # member / representative。ログイン前の操作などは None
     method: str
     route: str
     # route の ID を、どの月・どの練習日・どの人かに置き換えたもの (例: /practice-months/{2027年1月 男子}/participation)

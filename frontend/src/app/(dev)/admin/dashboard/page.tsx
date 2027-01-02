@@ -13,6 +13,7 @@ import {
 import type { ServerLoad, UsageMetrics, UsagePeople } from "@/types/api";
 import { GradeTable, LotteryLog, MemberTable, SignalNames } from "./people";
 import { ServerLoadSection } from "./server-load";
+import { ApiDesignSection, ApiDetail } from "./api-design";
 
 // 男女の2系列は検証済みの分類色の1・2番目 (青・橙)
 const SERIES = { male: "#257de0", female: "#f47230" } as const;
@@ -58,6 +59,7 @@ export default function DashboardPage() {
   const server = useApi<ServerLoad>(user?.role === "representative" ? `/v1/usage-metrics/server?days=${days}` : null);
   const people = useApi<UsagePeople>(user?.role === "representative" ? "/v1/usage-metrics/people" : null);
   const reload = () => { mutate(); server.mutate(); people.mutate(); };
+  const [selectedApi, setSelectedApi] = useState<string | null>(null);
 
   if (isLoading || !user || user.role !== "representative") return <Loading />;
 
@@ -81,8 +83,11 @@ export default function DashboardPage() {
       ) : data ? <Dashboard data={data} people={people.data} /> : null}
       {data && people.data && <PeopleSections people={people.data} now={Date.parse(data.generated_at)} />}
       {people.error && <div className="mt-5"><ErrorMessage message="メンバーごとの数字を取得できませんでした" onRetry={() => people.mutate()} /></div>}
-      {server.data && <div className="mt-5"><ServerLoadSection data={server.data} days={days} onDaysChange={setDays} /></div>}
+      {server.data && <div className="mt-5"><ServerLoadSection data={server.data} days={days} onDaysChange={setDays} onSelect={setSelectedApi} /></div>}
       {server.error && <div className="mt-5"><ErrorMessage message="サーバーの負荷を取得できませんでした" onRetry={() => server.mutate()} /></div>}
+      {server.data && <div className="mt-5"><ApiDesignSection routes={server.data.routes} days={days} onSelect={setSelectedApi} /></div>}
+      <ApiDetail apiKey={selectedApi} routes={server.data?.routes ?? []} days={days}
+        onClose={() => setSelectedApi(null)} onSelect={setSelectedApi} />
     </div>
   );
 }

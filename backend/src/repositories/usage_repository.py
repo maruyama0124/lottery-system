@@ -226,6 +226,11 @@ _SERVER_WHERE = """
 SERVER_SINCE_SQL = text(f"SELECT min(l.requested_at) FROM api_request_logs l WHERE {_SERVER_WHERE}")
 SERVER_ROUTES_SQL = text(f"""
 SELECT o.method, o.path AS route, count(*) AS count, count(*) FILTER (WHERE l.status >= 500) AS errors,
+  -- 役割は今の users.role で数える。利用者のいない操作は、定期実行 (/internal/) とログイン前に分ける
+  count(*) FILTER (WHERE u.role = 'member') AS member_count,
+  count(*) FILTER (WHERE u.role = 'representative') AS representative_count,
+  count(*) FILTER (WHERE u.id IS NULL AND o.path LIKE '/internal/%') AS auto_count,
+  count(*) FILTER (WHERE u.id IS NULL AND o.path NOT LIKE '/internal/%') AS anonymous_count,
   round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.total_ms)::numeric, 1)::float AS total_ms_median,
   round(percentile_cont(0.95) WITHIN GROUP (ORDER BY l.total_ms)::numeric, 1)::float AS total_ms_p95,
   round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.db_ms)::numeric, 1)::float AS db_ms_median,
@@ -233,12 +238,13 @@ SELECT o.method, o.path AS route, count(*) AS count, count(*) FILTER (WHERE l.st
   percentile_cont(0.5) WITHIN GROUP (ORDER BY l.db_count)::float AS db_count_median,
   round(percentile_cont(0.5) WITHIN GROUP (ORDER BY l.cpu_ms)::numeric, 1)::float AS cpu_ms_median
 FROM api_request_logs l JOIN api_operations o ON o.id = l.operation_id
+LEFT JOIN users u ON u.id = l.user_id
 WHERE {_SERVER_WHERE}
 GROUP BY o.method, o.path
 ORDER BY count(*) DESC, o.path
 """)
 SERVER_RECENT_SQL = text(f"""
-SELECT l.requested_at AS at, u.name, u.grade, u.gender, o.method, o.path AS route, l.path_params, l.status,
+SELECT l.requested_at AS at, u.name, u.grade, u.gender, u.role, o.method, o.path AS route, l.path_params, l.status,
   l.total_ms::float AS total_ms, l.db_ms::float AS db_ms, l.db_count, l.cpu_ms::float AS cpu_ms
 FROM api_request_logs l
 JOIN api_operations o ON o.id = l.operation_id

@@ -279,3 +279,28 @@ def test_excluded_user_is_left_out_of_every_dashboard_number(client, db_session,
     assert dev_name not in [p["name"] for p in people["members"]]
     assert people["executions"][0]["executed_by"] == "—" and people["zero_wins"] == []
     assert dev_name not in str(people)
+
+
+def test_server_load_splits_calls_by_who_called(client, make_user, monkeypatch) -> None:
+    """API ごとの回数を、メンバー・代表・定期実行・ログイン前に分け、操作の記録にも役割を載せる"""
+    from src.core import perf, render_metrics
+    perf.reset()
+    _viewer_id, viewer = make_user(role="representative")
+    _other_id, other_rep = make_user(role="representative")
+    _member_id, member = make_user()
+    client.get("/api/v1/users/me", headers=auth_header(member))
+    client.get("/api/v1/users/me", headers=auth_header(member))
+    client.get("/api/v1/users/me", headers=auth_header(other_rep))
+    client.post("/api/v1/internal/notifications/run")  # 合言葉なしでも、呼ばれた記録は残る
+    client.post("/api/v1/auth/line/login", json={})
+    monkeypatch.setattr(render_metrics, "fetch", lambda: None)
+    body = client.get("/api/v1/usage-metrics/server", headers=auth_header(viewer)).json()
+    routes = {f"{r['method']} {r['route']}": r for r in body["routes"]}
+    who = lambda key: tuple(routes[key][k] for k in  # noqa: E731
+                            ("member_count", "representative_count", "auto_count", "anonymous_count"))
+    assert who("GET /users/me") == (2, 1, 0, 0)
+    assert who("POST /internal/notifications/run") == (0, 0, 1, 0)
+    assert who("POST /auth/line/login") == (0, 0, 0, 1)
+    roles = {r["role"] for r in body["recent"] if r["route"] == "/users/me"}
+    assert roles == {"member", "representative"}
+    assert all(r["role"] is None for r in body["recent"] if r["route"].startswith(("/internal/", "/auth/")))

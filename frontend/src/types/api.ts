@@ -326,12 +326,13 @@ export interface UsageMetrics {
 // サーバーの負荷。API ごとの値はバックエンドが起動してからの集計
 export interface RouteLoad {
   method: string; route: string; count: number; errors: number;
+  member_count: number; representative_count: number; auto_count: number; anonymous_count: number;
   total_ms_median: number; total_ms_p95: number; db_ms_median: number; db_share: number;
   db_count_median: number; cpu_ms_median: number;
 }
 
 export interface RecentRequest {
-  at: string; name: string | null; grade: number | null; gender: Gender | null;
+  at: string; name: string | null; grade: number | null; gender: Gender | null; role: "member" | "representative" | null;
   method: string; route: string; path: string; status: number; total_ms: number; db_ms: number; db_count: number; cpu_ms: number;
 }
 

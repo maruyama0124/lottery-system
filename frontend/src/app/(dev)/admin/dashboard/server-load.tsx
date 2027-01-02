@@ -3,6 +3,8 @@
 // 利用状況の画面の「サーバーの負荷」。Render の CPU・メモリ・リクエスト数 (直近7日) と、操作の記録 (api_request_logs。90日まで残る) の集計
 import { useMemo, useState } from "react";
 import type { RecentRequest, RouteLoad, ServerLoad } from "@/types/api";
+import { apiKey } from "@/lib/api-catalog";
+import { apiTitle } from "./api-design";
 
 const BAR = "#257de0";
 const MB = 1024 * 1024;
@@ -21,8 +23,8 @@ const period = (d: ServerLoad) => (d.since ? `${fmtTime(d.since)} から` : `直
 
 export const PERIODS = [1, 7, 30, 90] as const;
 
-export function ServerLoadSection({ data, days, onDaysChange }: {
-  data: ServerLoad; days: number; onDaysChange: (days: number) => void;
+export function ServerLoadSection({ data, days, onDaysChange, onSelect }: {
+  data: ServerLoad; days: number; onDaysChange: (days: number) => void; onSelect: (key: string) => void;
 }) {
   const r = data.render;
   const cpuMax = r ? Math.max(...r.cpu.map((p) => p.v), 0) : 0;
@@ -76,11 +78,11 @@ export function ServerLoadSection({ data, days, onDaysChange }: {
       ) : null}
 
       <Card title={`API ごとの処理時間（${period(data)}）`}>
-        <RouteTable routes={data.routes} />
+        <RouteTable routes={data.routes} onSelect={onSelect} />
       </Card>
 
       <Card title={`誰がいつ何をしたか（${period(data)}・新しい順）`}>
-        <RecentTable rows={data.recent} />
+        <RecentTable rows={data.recent} onSelect={onSelect} />
       </Card>
     </section>
   );
@@ -89,25 +91,28 @@ export function ServerLoadSection({ data, days, onDaysChange }: {
 const GENDER = { male: "男子", female: "女子" } as const;
 const who = (r: RecentRequest) => (r.name ? `${r.name}（${r.gender ? GENDER[r.gender] : ""}${r.grade}年）` : r.route.startsWith("/internal/") ? "自動" : "ログイン前");
 
-function RecentTable({ rows }: { rows: RecentRequest[] }) {
-  const [person, setPerson] = useState("all");
+const ROLES = [["member", "メンバー"], ["representative", "代表"], ["auto", "自動"], ["anonymous", "ログイン前"]] as const;
+type Role = (typeof ROLES)[number][0];
+const roleOf = (r: RecentRequest): Role => r.role ?? (r.route.startsWith("/internal/") ? "auto" : "anonymous");
+
+function RecentTable({ rows, onSelect }: { rows: RecentRequest[]; onSelect: (key: string) => void }) {
+  const [role, setRole] = useState<Role | "all">("all");
   const [op, setOp] = useState("all");
   const [slowOnly, setSlowOnly] = useState(false);
-  const people = useMemo(() => Array.from(new Set(rows.map(who))).sort((a, b) => a.localeCompare(b, "ja")), [rows]);
-  const ops = useMemo(() => Array.from(new Set(rows.map(apiName))).sort(), [rows]);
-  const shown = rows.filter((r) => (person === "all" || who(r) === person) && (op === "all" || apiName(r) === op)
-    && (!slowOnly || r.total_ms >= 1000)).slice(0, 300);
+  const ops = useMemo(() => Array.from(new Set(rows.map(apiKey))).sort((a, b) => apiTitle(a).localeCompare(apiTitle(b), "ja")), [rows]);
+  const shown = rows.filter((r) => (role === "all" || roleOf(r) === role)
+    && (op === "all" || apiKey(r) === op) && (!slowOnly || r.total_ms >= 1000)).slice(0, 300);
   if (!rows.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <select value={person} onChange={(e) => setPerson(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
+        <select value={role} onChange={(e) => setRole(e.target.value as Role | "all")} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
           <option value="all">全員</option>
-          {people.map((p) => <option key={p} value={p}>{p}</option>)}
+          {ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <select value={op} onChange={(e) => setOp(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5">
           <option value="all">すべての API</option>
-          {ops.map((o) => <option key={o} value={o}>{o}</option>)}
+          {ops.map((o) => <option key={o} value={o}>{apiTitle(o)}</option>)}
         </select>
         <label className="inline-flex items-center gap-1.5 text-gray-700">
           <input type="checkbox" checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)} />1秒以上だけ
@@ -128,7 +133,12 @@ function RecentTable({ rows }: { rows: RecentRequest[] }) {
               <tr key={i} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="whitespace-nowrap px-3 py-1.5 text-gray-700">{new Date(r.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-gray-900">{who(r)}</td>
-                <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-gray-900">{r.method} {r.path}</td>
+                <td className="whitespace-nowrap px-3 py-1.5">
+                  <button type="button" onClick={() => onSelect(apiKey(r))} className="text-left hover:underline">
+                    <span className="block text-gray-900">{apiTitle(apiKey(r))}</span>
+                    <span className="block font-mono text-xs text-gray-500">{r.method} {r.path}</span>
+                  </button>
+                </td>
                 <td className={`px-3 py-1.5 text-right ${r.total_ms >= 1000 ? "font-bold text-red-600" : "text-gray-700"}`}>{ms(r.total_ms)}</td>
                 <Num v={ms(r.db_ms)} />
                 <Num v={`${r.db_count}回`} />
@@ -143,7 +153,7 @@ function RecentTable({ rows }: { rows: RecentRequest[] }) {
   );
 }
 
-function RouteTable({ routes }: { routes: RouteLoad[] }) {
+function RouteTable({ routes, onSelect }: { routes: RouteLoad[]; onSelect: (key: string) => void }) {
   if (!routes.length) return <p className="py-2 text-sm text-gray-500">データがありません</p>;
   const maxTotal = Math.max(...routes.map((r) => r.total_ms_median), 1);
   return (
@@ -151,8 +161,8 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
       <table className="w-full text-sm tabular-nums">
         <thead>
           <tr className="border-b border-gray-200 text-xs text-gray-500">
-            {["API", "回数", "ふだんの時間", "", "遅いとき", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "エラー"].map((h, i) => (
-              <th key={i} className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 || i === 3 ? "text-left" : "text-right"}`}>{h}</th>
+            {["API", "回数", "メンバー", "代表", "自動・ログイン前", "ふだんの時間", "", "遅いとき", "DB の待ち", "DB への問い合わせ", "サーバーの計算", "エラー"].map((h, i) => (
+              <th key={i} className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 || i === 6 ? "text-left" : "text-right"}`}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -160,11 +170,15 @@ function RouteTable({ routes }: { routes: RouteLoad[] }) {
           {routes.map((r) => {
             const key = `${r.method} ${r.route}`;
             return (
-              <tr key={key} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+              <tr key={key} onClick={() => onSelect(apiKey(r))} className="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="px-3 py-2">
-                  <span className="whitespace-nowrap font-mono text-xs text-gray-900">{apiName(r)}</span>
+                  <span className="block whitespace-nowrap font-bold text-gray-900">{apiTitle(apiKey(r))}</span>
+                  <span className="block whitespace-nowrap font-mono text-xs text-gray-500">{apiName(r)}</span>
                 </td>
                 <Num v={r.count.toLocaleString()} />
+                <Num v={r.member_count || "—"} />
+                <Num v={r.representative_count || "—"} />
+                <Num v={r.auto_count + r.anonymous_count || "—"} />
                 <Num v={ms(r.total_ms_median)} />
                 <td className="w-40 px-3 py-2">
                   <div className="flex h-3 overflow-hidden rounded-r" style={{ width: `${(r.total_ms_median / maxTotal) * 100}%` }}

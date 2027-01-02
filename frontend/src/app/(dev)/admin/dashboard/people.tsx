@@ -3,6 +3,7 @@
 // 利用状況の画面の「誰が・どの学年が」。学年ごとの表、メンバーごとの表、抽選の記録
 import { useMemo, useState } from "react";
 import type { PersonUsage, UsagePeople } from "@/types/api";
+import { NO_FILTER, isInactive, isVoter, matchesFilter, openedWithin, type MemberFilter } from "@/lib/member-filter";
 
 const GENDER = { male: "男子", female: "女子" } as const;
 const OPEN_MODE: Record<string, string> = {
@@ -14,14 +15,6 @@ const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ja-JP", { year: "numeric", month: "numeric", day: "numeric" });
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
-
-/** 投票できる人 (承認済み・閲覧専用でない) */
-export const isVoter = (p: PersonUsage) => p.is_approved && !p.is_observer;
-const openedWithin = (p: PersonUsage, days: number, now: number) =>
-  !!p.last_opened_at && now - Date.parse(p.last_opened_at) <= days * DAY;
-/** 登録から30日以上たち、直近3か月に一度も投票していない人 (改善のヒントと同じ条件) */
-export const isInactive = (p: PersonUsage, now: number) =>
-  isVoter(p) && now - Date.parse(p.created_at) >= 30 * DAY && p.recent_months > 0 && p.recent_months_voted === 0;
 
 function relative(iso: string | null, now: number) {
   if (!iso) return "記録なし";
@@ -86,13 +79,12 @@ export function GradeTable({ people, now }: { people: UsagePeople; now: number }
 type SortKey = "grade" | "opened" | "votes" | "assigned" | "recent";
 
 export function MemberTable({ people, now }: { people: UsagePeople; now: number }) {
-  const [gender, setGender] = useState<"all" | "male" | "female">("all");
-  const [grade, setGrade] = useState<"all" | "1" | "2" | "3">("all");
-  const [q, setQ] = useState("");
+  const [f, setF] = useState<MemberFilter>(NO_FILTER);
+  const set = <K extends keyof MemberFilter>(k: K) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   const [sort, setSort] = useState<SortKey>("grade");
+  const filtered = JSON.stringify(f) !== JSON.stringify(NO_FILTER);
   const rows = useMemo(() => {
-    const list = people.members.filter((p) => (gender === "all" || p.gender === gender)
-      && (grade === "all" || String(p.grade) === grade) && (!q || p.name.includes(q)));
+    const list = people.members.filter((p) => matchesFilter(p, f, now));
     const opened = (p: PersonUsage) => (p.last_opened_at ? Date.parse(p.last_opened_at) : 0);
     const by: Record<SortKey, (a: PersonUsage, b: PersonUsage) => number> = {
       grade: (a, b) => a.gender.localeCompare(b.gender) || a.grade - b.grade || a.name.localeCompare(b.name, "ja"),
@@ -102,7 +94,7 @@ export function MemberTable({ people, now }: { people: UsagePeople; now: number 
       recent: (a, b) => a.recent_months_voted - b.recent_months_voted,
     };
     return [...list].sort(by[sort]);
-  }, [people, gender, grade, q, sort]);
+  }, [people, f, sort, now]);
 
   const kind = (p: PersonUsage) => [
     !p.is_approved && "承認待ち", p.role === "representative" && "代表", p.is_manager && "マネージャー", p.is_observer && "閲覧専用",
@@ -111,17 +103,40 @@ export function MemberTable({ people, now }: { people: UsagePeople; now: number 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <Select value={gender} onChange={(v) => setGender(v as typeof gender)}
-          options={[["all", "男女"], ["male", "男子"], ["female", "女子"]]} />
-        <Select value={grade} onChange={(v) => setGrade(v as typeof grade)}
-          options={[["all", "全学年"], ["1", "1年"], ["2", "2年"], ["3", "3年"]]} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で絞り込み"
+        <Select value={f.gender} onChange={set("gender")} options={[["all", "男女"], ["male", "男子"], ["female", "女子"]]} />
+        <Select value={f.grade} onChange={set("grade")} options={[["all", "全学年"], ["1", "1年"], ["2", "2年"], ["3", "3年"]]} />
+        <Select value={f.kind} onChange={set("kind")} options={[
+          ["all", "全区分"], ["member", "一般の選手"], ["pending", "承認待ち"], ["representative", "代表"],
+          ["manager", "マネージャー"], ["observer", "閲覧専用"],
+        ]} />
+        <Select value={f.openMode} onChange={set("openMode")} options={[
+          ["all", "開き方すべて"], ["ios_app", "iOS アプリ"], ["standalone", "ホーム画面"], ["browser", "ブラウザ"],
+          ["line", "LINE 内"], ["none", "開き方の記録なし"],
+        ]} />
+        <Select value={f.opened} onChange={set("opened")} options={[
+          ["all", "最後に開いた: すべて"], ["d7", "7日以内に開いた"], ["d30", "30日以内に開いた"],
+          ["older", "30日より前"], ["never", "開いた記録なし"],
+        ]} />
+        <Select value={f.push} onChange={set("push")} options={[["all", "通知: すべて"], ["yes", "通知あり"], ["no", "通知なし"]]} />
+        <Select value={f.latest} onChange={set("latest")} options={[
+          ["all", "直近の月: すべて"], ["voted", "直近の月に投票した"], ["not_voted", "直近の月に投票していない"],
+          ["zero", "投票したのに参加日0回"],
+        ]} />
+        <label className="inline-flex items-center gap-1.5 text-gray-700">
+          <input type="checkbox" checked={f.inactive} onChange={(e) => set("inactive")(e.target.checked)} />3か月投票なし
+        </label>
+        <input value={f.q} onChange={(e) => set("q")(e.target.value)} placeholder="名前で絞り込み"
           className="rounded-lg border border-gray-300 px-3 py-1.5" />
+        {filtered && (
+          <button type="button" onClick={() => setF(NO_FILTER)} className="text-sm font-bold text-brand-700 hover:underline">条件をクリア</button>
+        )}
+      </div>
+      <div className="mb-3 flex items-center gap-2 text-sm">
         <Select value={sort} onChange={(v) => setSort(v as SortKey)} options={[
           ["grade", "学年順"], ["opened", "最近開いた順"], ["votes", "投票した日数の多い順"],
           ["assigned", "参加日の多い順"], ["recent", "3か月の投票が少ない順"],
         ]} />
-        <span className="ml-auto text-gray-500">{rows.length}人</span>
+        <span className="ml-auto text-gray-500">{rows.length}人{filtered && ` / ${people.members.length}人`}</span>
       </div>
       <div className="max-h-[560px] overflow-y-auto">
         <Table
